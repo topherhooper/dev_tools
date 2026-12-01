@@ -1,0 +1,23 @@
+# LAN Watch — a passive list of every device on the home network.
+#
+# custom_components/lan_watch listens on this box to the broadcasts each device makes
+# (ARP and DHCP requests) and sends nothing itself. Nothing is installed on any
+# computer, and no device, name or address is written in this repo: the list lives
+# in .storage/lan_watch on the host.
+#
+# sensor.lan_devices
+#   state            devices seen in the last 24 hours
+#   devices          [{mac, ip, name, first_seen, last_seen, new, private}], new first
+#   total            devices remembered (forgotten after 60 days unseen)
+#   learning_until   set during the first day, while everything counts as known
+#   listening        which of ARP / DHCP it managed to listen for
+#
+# The "new device" alert is a rule in custom_templates/lan_watch.jinja, pulled into
+# house_alerts.jinja, so it notifies through the one House Alerts automation.
+# Changing the integration's code needs a restart, not a reload.
+
+lan_watch:
+  # Hours after first start during which every device is taken as belonging here.
+  learn_hours: 24
+  # Hours a newly seen device stays marked new (and its alert stays up).
+  hold_hours: 24

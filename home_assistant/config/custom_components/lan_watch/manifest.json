@@ -1,0 +1,10 @@
+{
+  "domain": "lan_watch",
+  "name": "LAN Watch",
+  "version": "1.0.0",
+  "documentation": "https://github.com/topherhooper/dev_tools/tree/main/home_assistant#lan-watch",
+  "codeowners": ["@topherhooper"],
+  "requirements": [],
+  "dependencies": [],
+  "iot_class": "local_push"
+}

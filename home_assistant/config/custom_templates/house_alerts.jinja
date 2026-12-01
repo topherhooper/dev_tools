@@ -136,10 +136,9 @@
     {%- endif -%}
   {%- endfor -%}
 
-  {#- Network watch: programs newly using the network on each computer, and
-      antivirus status. Rules and thresholds are in network_watch.jinja. -#}
-  {%- from 'network_watch.jinja' import network_alerts -%}
-  {%- set ns.items = ns.items + (network_alerts() | from_json) -%}
+  {#- LAN Watch: a device never seen on the network before. Rule in lan_watch.jinja. -#}
+  {%- from 'lan_watch.jinja' import lan_alerts -%}
+  {%- set ns.items = ns.items + (lan_alerts() | from_json) -%}
 
   {{- ns.items | to_json -}}
 {%- endmacro -%}
