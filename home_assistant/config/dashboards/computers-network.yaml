@@ -12,37 +12,33 @@ views:
       - !include cards/computers.yaml
       - cards:
           - type: heading
-            heading: Network watch
-          # Rendered from sensor.network_watch: a computer appears here once the
-          # watcher in scripts/netwatch is installed on it and has reported.
+            heading: Devices on the network
+          # Rendered from sensor.lan_devices (custom_components/lan_watch), which only
+          # listens. New devices sort first and stay marked for a day.
           - type: markdown
             content: |-
-              {% from 'network_watch.jinja' import net_thresholds -%}
-              {% set t = net_thresholds() | from_json -%}
-              {% set pcs = state_attr('sensor.network_watch', 'machines') or {} -%}
-              {% if pcs | count == 0 -%}
-              No computers are reporting yet. Install the watcher from
-              `scripts/netwatch` on each computer.
+              {% from 'lan_watch.jinja' import lan_label -%}
+              {% set devs = state_attr('sensor.lan_devices', 'devices') -%}
+              {% set until = state_attr('sensor.lan_devices', 'learning_until') -%}
+              {% if devs is none -%}
+              The network listener is not running.
               {%- else -%}
-              | Computer | Last report | Programs online | Accepting connections | Antivirus | New |
-              |:--|:--|--:|--:|:--|:--|
-              {% for host, m in pcs.items() | sort(attribute='1.name') -%}
-              {% set age = (as_timestamp(now()) - m.seen) | int -%}
-              {% set av = m.antivirus -%}
-              | **{{ m.name }}** |
-              {%- if age < 900 %} 🟢 just now
+              **{{ states('sensor.lan_devices') }}** seen in the last 24 hours ·
+              {{ state_attr('sensor.lan_devices', 'total') }} remembered
+              {%- if until %} · learning what is normal until {{ until | timestamp_custom('%a %-I:%M %p') }}{% endif %}
+
+              | Device | Address | First seen | Last seen |
+              |:--|:--|:--|:--|
+              {% for d in devs -%}
+              {% set age = (as_timestamp(now()) - d.last_seen) | int -%}
+              | {{ '🆕 ' if d.new else '' }}**{{ lan_label(d) }}**{{ ' 📱' if d.private else '' }} |
+              {{- ' ' ~ (d.ip or '–') }}<br>`{{ d.mac }}` |
+              {{- ' ' ~ d.first_seen | timestamp_custom('%b %-d') }} |
+              {%- if age < 900 %} 🟢 now
               {%- elif age < 3600 %} {{ age // 60 }} min ago
-              {%- elif age < t.stale_h * 3600 %} {{ age // 3600 }} h ago
+              {%- elif age < 86400 %} {{ age // 3600 }} h ago
               {%- else %} ⚪ {{ age // 86400 }} d ago{% endif %} |
-              {{- ' ' ~ m.talkers }} |
-              {{- ' ' ~ m.listeners }} |
-              {%- if av is not mapping %} –
-              {%- elif av.realtime is false and 'passive' not in (av.mode or '') | lower %} 🔴 Off
-              {%- elif (av.threats_7d or 0) > 0 %} 🔴 {{ av.threats_7d }} caught
-              {%- elif (av.definitions_age_days or 0) > t.definitions_days %} 🟡 Out of date
-              {%- else %} 🟢 On{% endif %} |
-              {%- if m.learning_until %} learning until {{ m.learning_until | timestamp_custom('%b %-d') }}
-              {%- elif m.findings | count == 0 %} –
-              {%- else %} {{ m.findings | map(attribute='name') | unique | join(', ') }}{% endif %} |
               {% endfor %}
+
+              📱 marks a private address, the kind phones and tablets make up per network.
               {%- endif %}

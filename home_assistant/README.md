@@ -12,6 +12,7 @@ home_assistant/
 │   ├── scenes.yaml       # UI-managed
 │   ├── packages/         # hand-written features, one file per area/feature
 │   ├── custom_templates/ # Jinja macros shared by packages (see Alerts)
+│   ├── custom_components/lan_watch/  # our own passive network listener (see LAN Watch)
 │   ├── dashboards/       # dashboards in YAML mode (see Dashboards)
 │   └── secrets.example.yaml
 ├── src/hactl/            # CLI + API client
@@ -157,44 +158,41 @@ address rather than a machine.
 No hostnames or addresses are kept in this repo; the labels decide what is monitored.
 Thresholds are in `config/custom_templates/computers.jinja`.
 
-## Network watch
+## LAN Watch
 
-A watcher of our own for "is something on this computer using the network that was not
-before?". `scripts/netwatch/netwatch.py` runs on each computer as the logged-in user and
-posts a report to a Home Assistant webhook every five minutes; `packages/network_watch.yaml`
-keeps the latest report per computer in `sensor.network_watch`. Its only dependency is
-`psutil`. It never blocks anything and opens no port.
+A passive list of every device on the home network, with an alert when one shows up that
+has never been seen before. It is written here (`config/custom_components/lan_watch/`),
+runs inside Home Assistant on the Home Assistant box, and installs nothing on any computer.
 
-It reports, per computer:
+It only listens, and sends nothing. Two kinds of broadcast reach every machine on the
+network, and it reads those:
 
-- a program newly holding a connection to a public internet address;
-- a program newly accepting connections from other machines;
-- a program doing either from a temp or downloads folder, where droppers usually start;
-- on Windows, Microsoft Defender's status: real-time protection off, definitions more than
-  a week old, or detections in the last 7 days.
+- **ARP**: every active device regularly asks "who has the router's address?", which gives
+  its hardware (MAC) address and IP address.
+- **DHCP requests**: a device sends one when it joins, which adds the name it gives itself.
 
-For its first 3 days on a computer it learns what is normal without alerting (except the
-temp-folder rule). After that a new program raises one House Alert, stays on the Network
-watch card for a day, and then counts as known. Programs are told apart by path with version
-numbers removed, so an app updating itself is not news.
+`sensor.lan_devices` holds the list (state: devices seen in the last 24 hours). The
+"Devices on the network" card on the Computers & Network dashboard shows it. For the first
+24 hours everything is taken as belonging to the house; after that a new device raises one
+House Alert, stays marked new for a day, and then is simply part of the list. Both periods
+are set in `packages/lan_watch.yaml`. The list itself lives in `.storage/lan_watch` on the
+host, never in this repo.
 
-What it is not: an antivirus. It has no list of known spyware, sees only the computers it is
-installed on (no phones, smart devices or work laptops), samples every 20 seconds so a very
-short connection can slip by, and anything with administrator rights can hide from it or
-stop it. Without administrator or root rights it names only programs it is allowed to see;
-on macOS and Linux that means your own, not system services.
+What it cannot do:
 
-Setup, once:
+- See what any device sends to the internet. The router keeps that to itself, so this is a
+  "who is here" monitor, not a "what are they doing" one. Seeing destinations would take a
+  mirroring switch between the modem and the router, and even then not per device.
+- Recognise a device that changes its hardware address. Phones and tablets use a made-up
+  ("private") address per network, marked 📱 on the card. It normally stays the same for
+  this network, but a phone whose network settings were reset comes back as a new device.
+- Name a device that has not rejoined since the listener started. Names arrive with DHCP
+  requests, so a device shows as an address until its next join, usually within a day.
 
-1. Add `netwatch_webhook_id: <long random string>` to `secrets.yaml` on the Home Assistant
-   host **before** deploying, or the config will not load.
-2. On each computer run the installer from `scripts/netwatch/` with the webhook address
-   `http://<home-assistant>:8123/api/webhook/<that string>`:
-   `install-windows.ps1 -WebhookUrl <address>`, `install-linux.sh <address>` or
-   `install-macos.sh <address>`.
-
-`python netwatch.py --once --print` shows what a computer would report without sending it.
-A computer that stops reporting for 30 days drops off the card.
+The code changes only with a restart (`make deploy ARGS=--restart`); a reload is enough for
+the alert rule in `custom_templates/lan_watch.jinja`. The sensor's `listening` attribute
+says which of ARP and DHCP it managed to open; if one is missing, the Home Assistant log
+has a "LAN Watch cannot listen" line saying why.
 
 ## Getting config onto the host
 

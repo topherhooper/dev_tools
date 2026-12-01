@@ -1,0 +1,32 @@
+{#-
+  LAN Watch: alerts for devices that custom_components/lan_watch has never seen
+  on the network before. See packages/lan_watch.yaml for the sensor it reads.
+
+  Editing note: HA caches this file. After changing it, call
+  homeassistant.reload_custom_templates (or restart) or the old copy keeps running.
+-#}
+
+{#- What to call a device: the name it gave when joining, else its address. -#}
+{%- macro lan_label(d) -%}
+  {{- d.name or d.ip or d.mac -}}
+{%- endmacro -%}
+
+{#-
+  Alerts in the house_alerts shape: a JSON array of {id, sev, icon, title, detail}.
+  The integration keeps a device `new` for a day, so each one notifies once through
+  House Alerts and then clears by itself. Phones show a made-up ("private") hardware
+  address per network, which is worth saying because a known phone that has reset
+  its network settings looks like a stranger.
+-#}
+{%- macro lan_alerts() -%}
+  {%- set devices = state_attr('sensor.lan_devices', 'devices') -%}
+  {%- set ns = namespace(items=[]) -%}
+  {%- for d in (devices if devices is iterable and devices is not string else []) if d.new -%}
+    {%- set ns.items = ns.items + [{
+          'id': 'lan_new_' ~ d.mac | replace(':', ''), 'sev': 'warn', 'icon': 'mdi:lan-connect',
+          'title': 'New device on the network — ' ~ lan_label(d),
+          'detail': (d.ip or 'no address yet') ~ ' · ' ~ d.mac
+                    ~ (' · private address, likely a phone or tablet' if d.private else '')}] -%}
+  {%- endfor -%}
+  {{- ns.items | to_json -}}
+{%- endmacro -%}
