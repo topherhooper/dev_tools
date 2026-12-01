@@ -1,15 +1,13 @@
-# Computers & Network: the household computers and what they do on the network.
+# Network: the devices on the home network, from the passive LAN Watch listener.
 # Kept apart from the Monitoring Hub, which is for the house itself (climate, air,
-# appliances). Each section is rendered from one sensor, so a computer appears
-# without editing this file.
+# appliances). The file and URL keep their first name (computers-network) so existing
+# links and bookmarks still work.
 views:
-  - title: Computers & Network
+  - title: Network
     path: computers
     type: sections
     max_columns: 1
     sections:
-      # The Computers section comes from the PC health monitoring (packages/computers.yaml).
-      - !include cards/computers.yaml
       - cards:
           - type: heading
             heading: Devices on the network

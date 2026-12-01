@@ -125,7 +125,7 @@ class DeviceTable:
         now: float | None = None,
     ) -> None:
         data = data or {}
-        self.created: float = data.get("created") or (time.time() if now is None else now)
+        self.created: float = data.get("created", time.time() if now is None else now)
         self.devices: dict[str, dict] = dict(data.get("devices") or {})
         self.learn_hours = learn_hours
         self.hold_hours = hold_hours
