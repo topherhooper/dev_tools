@@ -73,3 +73,38 @@
   {%- endif -%}
   {{- ns.next -}}
 {%- endmacro -%}
+
+{#-
+  Every switch that belongs to a run, as a JSON list of entity ids: on/off,
+  skip next, reminder, the seven days and every room. For wiping a schedule.
+-#}
+{%- macro vacuum_run_switches(run) -%}
+  {%- set prefix = 'input_boolean.vacuum_run_' ~ run ~ '_' -%}
+  {%- set ns = namespace(ids=[]) -%}
+  {%- for key in ['enabled', 'skip_next', 'reminder', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] -%}
+    {%- set ns.ids = ns.ids + [prefix ~ key] -%}
+  {%- endfor -%}
+  {%- for room in vacuum_rooms() | from_json -%}
+    {%- set ns.ids = ns.ids + [prefix ~ 'room_' ~ room.slug] -%}
+  {%- endfor -%}
+  {{- ns.ids | to_json -}}
+{%- endmacro -%}
+
+{#-
+  One line saying when a run next starts, for the dashboard's list of
+  schedules: "Tomorrow 9:00 PM", "Off", "No days chosen", with "skipped" added
+  while "skip next" is on.
+-#}
+{%- macro vacuum_run_when(run) -%}
+  {%- set next = vacuum_run_next(run) -%}
+  {%- if not is_state('input_boolean.vacuum_run_' ~ run ~ '_enabled', 'on') -%}
+    Off
+  {%- elif not next -%}
+    No days chosen
+  {%- else -%}
+    {%- set start = next | as_datetime | as_local -%}
+    {%- set gap = (start.date() - now().date()).days -%}
+    {{- 'Today' if gap == 0 else 'Tomorrow' if gap == 1 else start.strftime('%A') }} {{ start.strftime('%-I:%M %p') -}}
+    {%- if is_state('input_boolean.vacuum_run_' ~ run ~ '_skip_next', 'on') %} · skipped{% endif -%}
+  {%- endif -%}
+{%- endmacro -%}

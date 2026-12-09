@@ -1,8 +1,10 @@
 # Robot vacuum — the Roborock Q5's whole schedule.
 #
-# Nothing about when or where it cleans is written here. Each of the three
-# runs is a set of helpers, all of them switches and pickers on the Vacuum tab
-# of the Home dashboard:
+# Nothing about when or where it cleans is written here. A schedule ("run") is
+# a set of helpers, all of them switches and pickers on the Vacuum dashboard.
+# There are six slots; "Add a schedule" there takes the first free one and
+# "Delete" hands it back, so schedules come and go without touching this file.
+# Each has:
 #   - on/off, a start time and a switch per weekday
 #   - a switch per room on the map: the rooms that run cleans
 #   - "skip next", which drops the next start only
@@ -210,16 +212,16 @@ script:
       A second run asked for while one is going waits its turn.
     icon: mdi:robot-vacuum
     mode: queued
-    max: 3
+    max: 6
     fields:
       run:
         name: Run
-        description: Which of the three runs, 1 to 3.
+        description: Which schedule slot, 1 to 6.
         required: true
         example: "1"
         selector:
           select:
-            options: ["1", "2", "3"]
+            options: ["1", "2", "3", "4", "5", "6"]
     variables:
       run_name: "{% from 'vacuum.jinja' import vacuum_run_name %}{{ vacuum_run_name(run) }}"
     sequence:
@@ -255,6 +257,80 @@ script:
             target:
               entity_id: "{{ used_skips }}"
 
+  vacuum_add_run:
+    alias: Vacuum - add a schedule
+    description: >-
+      Takes the first free schedule slot, blanks it, and opens it in the
+      dashboard's editor. It starts switched off with no days or rooms. Does
+      nothing when all six slots are in use.
+    icon: mdi:calendar-plus
+    mode: single
+    variables:
+      run: >-
+        {% set free = namespace(n=0) %}
+        {% for n in range(1, 7) %}
+        {% if free.n == 0 and not is_state('input_boolean.vacuum_run_' ~ n ~ '_exists', 'on') %}
+        {% set free.n = n %}
+        {% endif %}
+        {% endfor %}
+        {{ free.n }}
+    sequence:
+      - if: "{{ run == 0 }}"
+        then:
+          - stop: All six schedule slots are in use.
+      - action: input_boolean.turn_off
+        target:
+          entity_id: "{% from 'vacuum.jinja' import vacuum_run_switches %}{{ vacuum_run_switches(run) | from_json }}"
+      - action: input_text.set_value
+        target:
+          entity_id: "input_text.vacuum_run_{{ run }}_name"
+        data:
+          value: New schedule
+      - action: input_boolean.turn_on
+        target:
+          entity_id: "input_boolean.vacuum_run_{{ run }}_exists"
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.vacuum_run_selected
+        data:
+          option: "{{ run | string }}"
+
+  vacuum_delete_run:
+    alias: Vacuum - delete a schedule
+    description: >-
+      Frees a schedule slot: switches it off, clears its days and rooms, and
+      moves the dashboard's editor to another schedule.
+    icon: mdi:calendar-remove
+    mode: single
+    fields:
+      run:
+        name: Run
+        description: Which schedule slot, 1 to 6.
+        required: true
+        example: "1"
+    sequence:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: >-
+            {% from 'vacuum.jinja' import vacuum_run_switches %}
+            {{ vacuum_run_switches(run) | from_json + ['input_boolean.vacuum_run_' ~ run ~ '_exists'] }}
+      - variables:
+          other: >-
+            {% set left = namespace(n=0) %}
+            {% for n in range(1, 7) %}
+            {% if left.n == 0 and n != run | int and is_state('input_boolean.vacuum_run_' ~ n ~ '_exists', 'on') %}
+            {% set left.n = n %}
+            {% endif %}
+            {% endfor %}
+            {{ left.n }}
+      - if: "{{ other != 0 }}"
+        then:
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.vacuum_run_selected
+            data:
+              option: "{{ other | string }}"
+
 automation:
   - id: vacuum_schedule_start
     alias: Vacuum - start a run on schedule
@@ -262,7 +338,7 @@ automation:
       At each run's start time, if the run is on and today's day switch is on,
       starts it. If "skip next" is on, switches that off instead.
     mode: queued
-    max: 3
+    max: 6
     triggers:
       - trigger: time
         at: input_datetime.vacuum_run_1_time
@@ -273,10 +349,20 @@ automation:
       - trigger: time
         at: input_datetime.vacuum_run_3_time
         id: "3"
+      - trigger: time
+        at: input_datetime.vacuum_run_4_time
+        id: "4"
+      - trigger: time
+        at: input_datetime.vacuum_run_5_time
+        id: "5"
+      - trigger: time
+        at: input_datetime.vacuum_run_6_time
+        id: "6"
     conditions:
       - condition: template
         value_template: >-
-          {{ is_state('input_boolean.vacuum_run_' ~ trigger.id ~ '_enabled', 'on')
+          {{ is_state('input_boolean.vacuum_run_' ~ trigger.id ~ '_exists', 'on')
+             and is_state('input_boolean.vacuum_run_' ~ trigger.id ~ '_enabled', 'on')
              and is_state('input_boolean.vacuum_run_' ~ trigger.id ~ '_' ~ (now().strftime('%a') | lower), 'on') }}
     actions:
       - if: "{{ is_state('input_boolean.vacuum_run_' ~ trigger.id ~ '_skip_next', 'on') }}"
@@ -302,13 +388,14 @@ automation:
         at: "20:00:00"
     actions:
       - repeat:
-          for_each: ["1", "2", "3"]
+          for_each: ["1", "2", "3", "4", "5", "6"]
           sequence:
             - variables:
                 run: "{{ repeat.item }}"
                 tomorrow: "{{ (now() + timedelta(days=1)).strftime('%a') | lower }}"
             - if: >-
-                {{ is_state('input_boolean.vacuum_run_' ~ run ~ '_enabled', 'on')
+                {{ is_state('input_boolean.vacuum_run_' ~ run ~ '_exists', 'on')
+                   and is_state('input_boolean.vacuum_run_' ~ run ~ '_enabled', 'on')
                    and is_state('input_boolean.vacuum_run_' ~ run ~ '_reminder', 'on')
                    and is_state('input_boolean.vacuum_run_' ~ run ~ '_' ~ tomorrow, 'on')
                    and not is_state('input_boolean.vacuum_run_' ~ run ~ '_skip_next', 'on') }}
@@ -348,6 +435,21 @@ automation:
         event_data:
           action: SKIP_VACUUM_RUN_3
         id: "3"
+      - trigger: event
+        event_type: mobile_app_notification_action
+        event_data:
+          action: SKIP_VACUUM_RUN_4
+        id: "4"
+      - trigger: event
+        event_type: mobile_app_notification_action
+        event_data:
+          action: SKIP_VACUUM_RUN_5
+        id: "5"
+      - trigger: event
+        event_type: mobile_app_notification_action
+        event_data:
+          action: SKIP_VACUUM_RUN_6
+        id: "6"
     actions:
       - action: input_boolean.turn_on
         target:
@@ -361,6 +463,19 @@ automation:
           data:
             tag: "vacuum-reminder-{{ trigger.id }}"
 
+input_select:
+  # Which schedule the dashboard's editor is showing.
+  vacuum_run_selected:
+    name: Vacuum schedule being edited
+    icon: mdi:pencil
+    options:
+      - "1"
+      - "2"
+      - "3"
+      - "4"
+      - "5"
+      - "6"
+
 input_text:
   vacuum_run_1_name:
     name: Vacuum run 1 name
@@ -372,6 +487,18 @@ input_text:
     max: 24
   vacuum_run_3_name:
     name: Vacuum run 3 name
+    icon: mdi:rename
+    max: 24
+  vacuum_run_4_name:
+    name: Vacuum run 4 name
+    icon: mdi:rename
+    max: 24
+  vacuum_run_5_name:
+    name: Vacuum run 5 name
+    icon: mdi:rename
+    max: 24
+  vacuum_run_6_name:
+    name: Vacuum run 6 name
     icon: mdi:rename
     max: 24
 
@@ -391,35 +518,53 @@ input_datetime:
     icon: mdi:clock-outline
     has_date: false
     has_time: true
+  vacuum_run_4_time:
+    name: Vacuum run 4 start time
+    icon: mdi:clock-outline
+    has_date: false
+    has_time: true
+  vacuum_run_5_time:
+    name: Vacuum run 5 start time
+    icon: mdi:clock-outline
+    has_date: false
+    has_time: true
+  vacuum_run_6_time:
+    name: Vacuum run 6 start time
+    icon: mdi:clock-outline
+    has_date: false
+    has_time: true
 
 input_boolean:
   # One-off skips: the room is left out of the next run that reaches it.
-  vacuum_skip_once_kitchen:
+  vacuum_skip_kitchen:
     name: Vacuum skip Kitchen once
     icon: mdi:robot-vacuum-off
-  vacuum_skip_once_dining_room:
+  vacuum_skip_dining_room:
     name: Vacuum skip Dining room once
     icon: mdi:robot-vacuum-off
-  vacuum_skip_once_corridor:
+  vacuum_skip_corridor:
     name: Vacuum skip Corridor once
     icon: mdi:robot-vacuum-off
-  vacuum_skip_once_bathroom:
+  vacuum_skip_bathroom:
     name: Vacuum skip Bathroom once
     icon: mdi:robot-vacuum-off
-  vacuum_skip_once_green_room:
+  vacuum_skip_green_room:
     name: Vacuum skip Green room once
     icon: mdi:robot-vacuum-off
-  vacuum_skip_once_large_bedroom:
+  vacuum_skip_large_bedroom:
     name: Vacuum skip Large bedroom once
     icon: mdi:robot-vacuum-off
-  vacuum_skip_once_small_bedroom:
+  vacuum_skip_small_bedroom:
     name: Vacuum skip Small bedroom once
     icon: mdi:robot-vacuum-off
-  vacuum_skip_once_living_room:
+  vacuum_skip_living_room:
     name: Vacuum skip Living room once
     icon: mdi:robot-vacuum-off
 
-  # Run 1.
+  # Schedule 1.
+  vacuum_run_1_exists:
+    name: Vacuum run 1 in use
+    icon: mdi:calendar-plus
   vacuum_run_1_enabled:
     name: Vacuum run 1 on
     icon: mdi:robot-vacuum
@@ -475,7 +620,10 @@ input_boolean:
     name: Vacuum run 1 Living room
     icon: mdi:floor-plan
 
-  # Run 2.
+  # Schedule 2.
+  vacuum_run_2_exists:
+    name: Vacuum run 2 in use
+    icon: mdi:calendar-plus
   vacuum_run_2_enabled:
     name: Vacuum run 2 on
     icon: mdi:robot-vacuum
@@ -531,7 +679,10 @@ input_boolean:
     name: Vacuum run 2 Living room
     icon: mdi:floor-plan
 
-  # Run 3.
+  # Schedule 3.
+  vacuum_run_3_exists:
+    name: Vacuum run 3 in use
+    icon: mdi:calendar-plus
   vacuum_run_3_enabled:
     name: Vacuum run 3 on
     icon: mdi:robot-vacuum
@@ -585,6 +736,183 @@ input_boolean:
     icon: mdi:floor-plan
   vacuum_run_3_room_living_room:
     name: Vacuum run 3 Living room
+    icon: mdi:floor-plan
+
+  # Schedule 4.
+  vacuum_run_4_exists:
+    name: Vacuum run 4 in use
+    icon: mdi:calendar-plus
+  vacuum_run_4_enabled:
+    name: Vacuum run 4 on
+    icon: mdi:robot-vacuum
+  vacuum_run_4_skip_next:
+    name: Vacuum run 4 skip next
+    icon: mdi:robot-vacuum-off
+  vacuum_run_4_reminder:
+    name: Vacuum run 4 reminder the evening before
+    icon: mdi:bell-outline
+  vacuum_run_4_mon:
+    name: Vacuum run 4 Monday
+    icon: mdi:calendar
+  vacuum_run_4_tue:
+    name: Vacuum run 4 Tuesday
+    icon: mdi:calendar
+  vacuum_run_4_wed:
+    name: Vacuum run 4 Wednesday
+    icon: mdi:calendar
+  vacuum_run_4_thu:
+    name: Vacuum run 4 Thursday
+    icon: mdi:calendar
+  vacuum_run_4_fri:
+    name: Vacuum run 4 Friday
+    icon: mdi:calendar
+  vacuum_run_4_sat:
+    name: Vacuum run 4 Saturday
+    icon: mdi:calendar
+  vacuum_run_4_sun:
+    name: Vacuum run 4 Sunday
+    icon: mdi:calendar
+  vacuum_run_4_room_kitchen:
+    name: Vacuum run 4 Kitchen
+    icon: mdi:floor-plan
+  vacuum_run_4_room_dining_room:
+    name: Vacuum run 4 Dining room
+    icon: mdi:floor-plan
+  vacuum_run_4_room_corridor:
+    name: Vacuum run 4 Corridor
+    icon: mdi:floor-plan
+  vacuum_run_4_room_bathroom:
+    name: Vacuum run 4 Bathroom
+    icon: mdi:floor-plan
+  vacuum_run_4_room_green_room:
+    name: Vacuum run 4 Green room
+    icon: mdi:floor-plan
+  vacuum_run_4_room_large_bedroom:
+    name: Vacuum run 4 Large bedroom
+    icon: mdi:floor-plan
+  vacuum_run_4_room_small_bedroom:
+    name: Vacuum run 4 Small bedroom
+    icon: mdi:floor-plan
+  vacuum_run_4_room_living_room:
+    name: Vacuum run 4 Living room
+    icon: mdi:floor-plan
+
+  # Schedule 5.
+  vacuum_run_5_exists:
+    name: Vacuum run 5 in use
+    icon: mdi:calendar-plus
+  vacuum_run_5_enabled:
+    name: Vacuum run 5 on
+    icon: mdi:robot-vacuum
+  vacuum_run_5_skip_next:
+    name: Vacuum run 5 skip next
+    icon: mdi:robot-vacuum-off
+  vacuum_run_5_reminder:
+    name: Vacuum run 5 reminder the evening before
+    icon: mdi:bell-outline
+  vacuum_run_5_mon:
+    name: Vacuum run 5 Monday
+    icon: mdi:calendar
+  vacuum_run_5_tue:
+    name: Vacuum run 5 Tuesday
+    icon: mdi:calendar
+  vacuum_run_5_wed:
+    name: Vacuum run 5 Wednesday
+    icon: mdi:calendar
+  vacuum_run_5_thu:
+    name: Vacuum run 5 Thursday
+    icon: mdi:calendar
+  vacuum_run_5_fri:
+    name: Vacuum run 5 Friday
+    icon: mdi:calendar
+  vacuum_run_5_sat:
+    name: Vacuum run 5 Saturday
+    icon: mdi:calendar
+  vacuum_run_5_sun:
+    name: Vacuum run 5 Sunday
+    icon: mdi:calendar
+  vacuum_run_5_room_kitchen:
+    name: Vacuum run 5 Kitchen
+    icon: mdi:floor-plan
+  vacuum_run_5_room_dining_room:
+    name: Vacuum run 5 Dining room
+    icon: mdi:floor-plan
+  vacuum_run_5_room_corridor:
+    name: Vacuum run 5 Corridor
+    icon: mdi:floor-plan
+  vacuum_run_5_room_bathroom:
+    name: Vacuum run 5 Bathroom
+    icon: mdi:floor-plan
+  vacuum_run_5_room_green_room:
+    name: Vacuum run 5 Green room
+    icon: mdi:floor-plan
+  vacuum_run_5_room_large_bedroom:
+    name: Vacuum run 5 Large bedroom
+    icon: mdi:floor-plan
+  vacuum_run_5_room_small_bedroom:
+    name: Vacuum run 5 Small bedroom
+    icon: mdi:floor-plan
+  vacuum_run_5_room_living_room:
+    name: Vacuum run 5 Living room
+    icon: mdi:floor-plan
+
+  # Schedule 6.
+  vacuum_run_6_exists:
+    name: Vacuum run 6 in use
+    icon: mdi:calendar-plus
+  vacuum_run_6_enabled:
+    name: Vacuum run 6 on
+    icon: mdi:robot-vacuum
+  vacuum_run_6_skip_next:
+    name: Vacuum run 6 skip next
+    icon: mdi:robot-vacuum-off
+  vacuum_run_6_reminder:
+    name: Vacuum run 6 reminder the evening before
+    icon: mdi:bell-outline
+  vacuum_run_6_mon:
+    name: Vacuum run 6 Monday
+    icon: mdi:calendar
+  vacuum_run_6_tue:
+    name: Vacuum run 6 Tuesday
+    icon: mdi:calendar
+  vacuum_run_6_wed:
+    name: Vacuum run 6 Wednesday
+    icon: mdi:calendar
+  vacuum_run_6_thu:
+    name: Vacuum run 6 Thursday
+    icon: mdi:calendar
+  vacuum_run_6_fri:
+    name: Vacuum run 6 Friday
+    icon: mdi:calendar
+  vacuum_run_6_sat:
+    name: Vacuum run 6 Saturday
+    icon: mdi:calendar
+  vacuum_run_6_sun:
+    name: Vacuum run 6 Sunday
+    icon: mdi:calendar
+  vacuum_run_6_room_kitchen:
+    name: Vacuum run 6 Kitchen
+    icon: mdi:floor-plan
+  vacuum_run_6_room_dining_room:
+    name: Vacuum run 6 Dining room
+    icon: mdi:floor-plan
+  vacuum_run_6_room_corridor:
+    name: Vacuum run 6 Corridor
+    icon: mdi:floor-plan
+  vacuum_run_6_room_bathroom:
+    name: Vacuum run 6 Bathroom
+    icon: mdi:floor-plan
+  vacuum_run_6_room_green_room:
+    name: Vacuum run 6 Green room
+    icon: mdi:floor-plan
+  vacuum_run_6_room_large_bedroom:
+    name: Vacuum run 6 Large bedroom
+    icon: mdi:floor-plan
+  vacuum_run_6_room_small_bedroom:
+    name: Vacuum run 6 Small bedroom
+    icon: mdi:floor-plan
+  vacuum_run_6_room_living_room:
+    name: Vacuum run 6 Living room
     icon: mdi:floor-plan
 
 template:
@@ -646,3 +974,60 @@ template:
             {% from 'vacuum.jinja' import vacuum_run_rooms %}
             {{ vacuum_run_rooms(3) | from_json | selectattr('skip') | map(attribute='name') | join(', ') }}
           skip_next: "{{ is_state('input_boolean.vacuum_run_3_skip_next', 'on') }}"
+      - name: Vacuum run 4 next start
+        unique_id: vacuum_run_4_next_start
+        device_class: timestamp
+        icon: mdi:robot-vacuum
+        state: >-
+          {% from 'vacuum.jinja' import vacuum_run_next %}
+          {% set next = vacuum_run_next(4) | trim %}
+          {{ next if next else none }}
+        attributes:
+          run_name: >-
+            {% from 'vacuum.jinja' import vacuum_run_name %}
+            {{ vacuum_run_name(4) }}
+          rooms: >-
+            {% from 'vacuum.jinja' import vacuum_run_rooms %}
+            {{ vacuum_run_rooms(4) | from_json | rejectattr('skip') | map(attribute='name') | join(', ') }}
+          skipped_rooms: >-
+            {% from 'vacuum.jinja' import vacuum_run_rooms %}
+            {{ vacuum_run_rooms(4) | from_json | selectattr('skip') | map(attribute='name') | join(', ') }}
+          skip_next: "{{ is_state('input_boolean.vacuum_run_4_skip_next', 'on') }}"
+      - name: Vacuum run 5 next start
+        unique_id: vacuum_run_5_next_start
+        device_class: timestamp
+        icon: mdi:robot-vacuum
+        state: >-
+          {% from 'vacuum.jinja' import vacuum_run_next %}
+          {% set next = vacuum_run_next(5) | trim %}
+          {{ next if next else none }}
+        attributes:
+          run_name: >-
+            {% from 'vacuum.jinja' import vacuum_run_name %}
+            {{ vacuum_run_name(5) }}
+          rooms: >-
+            {% from 'vacuum.jinja' import vacuum_run_rooms %}
+            {{ vacuum_run_rooms(5) | from_json | rejectattr('skip') | map(attribute='name') | join(', ') }}
+          skipped_rooms: >-
+            {% from 'vacuum.jinja' import vacuum_run_rooms %}
+            {{ vacuum_run_rooms(5) | from_json | selectattr('skip') | map(attribute='name') | join(', ') }}
+          skip_next: "{{ is_state('input_boolean.vacuum_run_5_skip_next', 'on') }}"
+      - name: Vacuum run 6 next start
+        unique_id: vacuum_run_6_next_start
+        device_class: timestamp
+        icon: mdi:robot-vacuum
+        state: >-
+          {% from 'vacuum.jinja' import vacuum_run_next %}
+          {% set next = vacuum_run_next(6) | trim %}
+          {{ next if next else none }}
+        attributes:
+          run_name: >-
+            {% from 'vacuum.jinja' import vacuum_run_name %}
+            {{ vacuum_run_name(6) }}
+          rooms: >-
+            {% from 'vacuum.jinja' import vacuum_run_rooms %}
+            {{ vacuum_run_rooms(6) | from_json | rejectattr('skip') | map(attribute='name') | join(', ') }}
+          skipped_rooms: >-
+            {% from 'vacuum.jinja' import vacuum_run_rooms %}
+            {{ vacuum_run_rooms(6) | from_json | selectattr('skip') | map(attribute='name') | join(', ') }}
+          skip_next: "{{ is_state('input_boolean.vacuum_run_6_skip_next', 'on') }}"
