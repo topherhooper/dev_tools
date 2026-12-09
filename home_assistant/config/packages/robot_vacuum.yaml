@@ -1,49 +1,124 @@
-# Robot vacuum — the parts of the Roborock Q5 schedule that live in YAML.
+# Robot vacuum — the Roborock Q5's whole schedule.
 #
-# The schedule itself is edited in the Home Assistant UI, not here:
-#   - Days and times are two schedule helpers, "Vacuum bedrooms" and "Vacuum
-#     evening rooms" (schedule.vacuum_bedrooms, schedule.vacuum_evening_rooms).
-#   - The automations that start a run, reset the skips and send the bedroom
-#     reminder are in automations.yaml (ids vacuum_*), which the UI owns.
-#   - Each room, and the evening run as a whole, has a "skip" switch created as
-#     a UI helper (input_boolean.vacuum_skip_<room>, input_boolean.skip_evening_vacuum).
-#     A skip applies to one run and is reset when the schedule block ends.
+# Nothing about when or where it cleans is written here. Each of the three
+# runs is a set of helpers, all of them switches and pickers on the Vacuum tab
+# of the Home dashboard:
+#   - on/off, a start time and a switch per weekday
+#   - a switch per room on the map: the rooms that run cleans
+#   - "skip next", which drops the next start only
+#   - a reminder the evening before, with a Skip button on the notification
+#   - a name, used on the dashboard and in notifications
+# A room also has a "skip once" switch of its own, which leaves it out of the
+# next run that reaches it. Helpers keep their values across restarts, so the
+# schedule the house actually follows lives in Home Assistant, not in this repo.
 # The Roborock app's own scheduled cleaning must stay switched off, or it runs
 # alongside these.
 #
-# This file keeps what the UI cannot hold as well: the script that cleans rooms
-# one at a time, and "Skip next bedroom vacuum", which predates the UI helpers.
+# What this file holds is the machinery: the helpers, the scripts that carry a
+# run out, and the automations that start one.
 #
 # Why one room at a time: in a single pass the bin filled up partway and the
 # robot came home with half its battery left and rooms unfinished; the dock
-# only empties the bin between runs, so each room gets an empty bin. The Living
-# room goes last because that is where the robot gets trapped, and a trap stops
-# the sequence rather than costing the other rooms.
+# only empties the bin between runs, so each room gets an empty bin.
 #
-# Why the bedrooms have their own run: the evening runs happen when the bedrooms
-# are occupied. No sensor in the house can tell when the kids are unexpectedly
-# home (sick day, daycare closed), so that is a switch, offered as a button on a
-# reminder the evening before. Upstairs is beyond the robot.
+# Why skips are read when the robot gets to the room: a room skipped a minute
+# after the run began used to be cleaned anyway, because the room list was
+# fixed at the start.
 #
-# Segment ids come from the roborock.get_maps action (map 0). Room names are
-# edited in the Roborock app; after a rename, reload the Roborock integration
-# or get_maps keeps returning the old ones.
-#   16 Green room, 17 Living room, 18 Bathroom, 19 Kitchen,
-#   20 Large bedroom, 21 Dining room, 22 Small Bedroom, 23 Corridor
-# (checked 2026-11-10)
-
-input_boolean:
-  skip_bedroom_vacuum:
-    name: Skip next bedroom vacuum
-    icon: mdi:robot-vacuum-off
+# Why it sends notifications: a run that cannot start (robot off its dock), or
+# that ends early (trapped, wheels off the floor), used to fail silently and
+# leave the robot stranded until someone noticed.
+#
+# The room list and segment ids are in custom_templates/vacuum.jinja.
 
 script:
-  robot_vacuum_rooms_one_at_a_time:
-    alias: Robot vacuum - clean rooms one at a time
+  vacuum_notify:
+    alias: Vacuum - notify
+    description: The one place that says whose phone hears about the vacuum.
+    icon: mdi:bell-outline
+    mode: parallel
+    fields:
+      title:
+        name: Title
+        required: true
+      message:
+        name: Message
+        required: true
+      data:
+        name: Data
+        description: Extra notification data, such as action buttons.
+    sequence:
+      - action: notify.mobile_app_pixel_8
+        data:
+          title: "{{ title }}"
+          message: "{{ message }}"
+          data: "{{ data | default({'tag': 'vacuum'}) }}"
+
+  vacuum_clean_room:
+    alias: Vacuum - clean one room
     description: >-
-      Segment-cleans each room in turn, waiting for the robot to dock and the
-      dock to empty the bin before the next. Stops at the first error, or if a
-      room does not start or finish in time.
+      Segment-cleans one room and waits for it to end. Answers with how it
+      ended: docked (finished), error, paused (someone stopped it), no_start
+      or timeout.
+    icon: mdi:robot-vacuum
+    mode: single
+    fields:
+      segment:
+        name: Segment
+        description: The room's segment id from roborock.get_maps.
+        required: true
+        example: "19"
+    sequence:
+      - action: vacuum.send_command
+        target:
+          entity_id: vacuum.roborock_q5
+        data:
+          command: app_segment_clean
+          params:
+            - segments: ["{{ segment | int }}"]
+              repeat: 1
+      - wait_for_trigger:
+          - trigger: state
+            entity_id: vacuum.roborock_q5
+            to: cleaning
+        timeout: "00:02:00"
+        continue_on_timeout: true
+      - if: "{{ wait.trigger is none }}"
+        then:
+          - variables:
+              result:
+                outcome: no_start
+                error: "{{ states('sensor.roborock_q5_vacuum_error') }}"
+          - stop: The robot did not start cleaning.
+            response_variable: result
+      - wait_for_trigger:
+          - trigger: state
+            entity_id: vacuum.roborock_q5
+            to: docked
+            id: docked
+          - trigger: state
+            entity_id: vacuum.roborock_q5
+            to: error
+            id: error
+          - trigger: state
+            entity_id: vacuum.roborock_q5
+            to: paused
+            id: paused
+        timeout: "01:00:00"
+        continue_on_timeout: true
+      - variables:
+          result:
+            outcome: "{{ wait.trigger.id if wait.trigger is not none else 'timeout' }}"
+            error: "{{ states('sensor.roborock_q5_vacuum_error') }}"
+      - stop: The room ended.
+        response_variable: result
+
+  robot_vacuum_rooms_one_at_a_time:
+    alias: Vacuum - clean these rooms now
+    description: >-
+      Cleans the given rooms one at a time, whatever the schedule says. Used by
+      the "clean a room now" buttons. Stops at the first room that does not
+      finish.
     icon: mdi:robot-vacuum
     mode: single
     fields:
@@ -56,35 +131,518 @@ script:
       - repeat:
           for_each: "{{ segments }}"
           sequence:
-            - action: vacuum.send_command
-              target:
-                entity_id: vacuum.roborock_q5
+            - action: script.vacuum_clean_room
               data:
-                command: app_segment_clean
-                params:
-                  - segments: ["{{ repeat.item }}"]
-                    repeat: 1
-            - wait_for_trigger:
-                - trigger: state
-                  entity_id: vacuum.roborock_q5
-                  to: cleaning
-              timeout: "00:02:00"
-              continue_on_timeout: false
-            - wait_for_trigger:
-                - trigger: state
-                  entity_id: vacuum.roborock_q5
-                  to: docked
-                  id: docked
-                - trigger: state
-                  entity_id: vacuum.roborock_q5
-                  to: error
-                  id: error
-              timeout: "01:00:00"
-              continue_on_timeout: false
-            - if:
-                - condition: template
-                  value_template: "{{ wait.trigger.id == 'error' }}"
+                segment: "{{ repeat.item }}"
+              response_variable: room
+            - if: "{{ room.outcome != 'docked' }}"
               then:
-                - stop: Robot reported an error; leaving the remaining rooms.
+                - stop: The room did not finish; leaving the rest.
             # Auto-empty runs as soon as it docks and takes under a minute.
-            - delay: "00:03:00"
+            - if: "{{ not repeat.last }}"
+              then:
+                - delay: "00:03:00"
+
+  vacuum_run_rooms:
+    alias: Vacuum - work through a run's rooms
+    description: >-
+      The inside of "Vacuum - start a run": cleans the run's rooms in order,
+      reading each room's switches when the robot gets to it. Stops at the
+      first room that does not finish and says why.
+    icon: mdi:robot-vacuum
+    mode: single
+    fields:
+      run:
+        name: Run
+        required: true
+        example: "1"
+    variables:
+      run_name: "{% from 'vacuum.jinja' import vacuum_run_name %}{{ vacuum_run_name(run) }}"
+      rooms: "{% from 'vacuum.jinja' import vacuum_rooms %}{{ vacuum_rooms() | from_json }}"
+    sequence:
+      - repeat:
+          for_each: "{{ rooms }}"
+          sequence:
+            - variables:
+                in_run: "input_boolean.vacuum_run_{{ run }}_room_{{ repeat.item.slug }}"
+                skip_once: "input_boolean.vacuum_skip_once_{{ repeat.item.slug }}"
+            - if: "{{ is_state(in_run, 'on') }}"
+              then:
+                - if: "{{ is_state(skip_once, 'on') }}"
+                  then:
+                    - action: input_boolean.turn_off
+                      target:
+                        entity_id: "{{ skip_once }}"
+                  else:
+                    - action: script.vacuum_clean_room
+                      data:
+                        segment: "{{ repeat.item.segment }}"
+                      response_variable: room
+                    - choose:
+                        - conditions: "{{ room.outcome == 'docked' }}"
+                          sequence:
+                            # Auto-empty runs as soon as it docks and takes under a minute.
+                            - delay: "00:03:00"
+                        - conditions: "{{ room.outcome == 'paused' }}"
+                          sequence:
+                            - stop: Paused by hand; leaving the remaining rooms.
+                      default:
+                        - action: script.vacuum_notify
+                          data:
+                            title: "{{ run_name }} vacuum stopped in the {{ repeat.item.name }}"
+                            message: >-
+                              {% if room.outcome == 'error' %}
+                              The robot reports: {{ room.error | replace('_', ' ') }}.
+                              {% elif room.outcome == 'no_start' %}
+                              The robot did not start cleaning.
+                              {% else %}
+                              The room was not finished after an hour.
+                              {% endif %}
+                              The remaining rooms were left.
+                        - stop: The room did not finish; leaving the remaining rooms.
+
+  vacuum_run:
+    alias: Vacuum - start a run
+    description: >-
+      Cleans the rooms ticked for a run, one at a time, whatever the day or
+      time. The schedule calls this, and so does "Run now". Does nothing but
+      send a notification if the robot is off its dock or reports an error.
+      A second run asked for while one is going waits its turn.
+    icon: mdi:robot-vacuum
+    mode: queued
+    max: 3
+    fields:
+      run:
+        name: Run
+        description: Which of the three runs, 1 to 3.
+        required: true
+        example: "1"
+        selector:
+          select:
+            options: ["1", "2", "3"]
+    variables:
+      run_name: "{% from 'vacuum.jinja' import vacuum_run_name %}{{ vacuum_run_name(run) }}"
+    sequence:
+      - if: >-
+          {{ not is_state('vacuum.roborock_q5', 'docked')
+             or not is_state('sensor.roborock_q5_vacuum_error', 'none') }}
+        then:
+          - action: script.vacuum_notify
+            data:
+              title: "{{ run_name }} vacuum did not start"
+              message: >-
+                {% if not is_state('sensor.roborock_q5_vacuum_error', 'none') %}
+                The robot reports: {{ states('sensor.roborock_q5_vacuum_error') | replace('_', ' ') }}.
+                {% else %}
+                The robot is {{ states('vacuum.roborock_q5') }}, not on its dock.
+                {% endif %}
+                Put it on the dock and tap Run now, or leave it for the next run.
+          - stop: The robot is not ready.
+      - action: script.vacuum_run_rooms
+        data:
+          run: "{{ run }}"
+        continue_on_error: true
+      # A one-off skip belongs to this run even if the run ended before
+      # reaching the room, so none is left behind to surprise the next one.
+      - variables:
+          used_skips: >-
+            {% from 'vacuum.jinja' import vacuum_run_rooms %}
+            {{ vacuum_run_rooms(run) | from_json | selectattr('skip') | map(attribute='slug')
+               | map('regex_replace', '^', 'input_boolean.vacuum_skip_once_') | list }}
+      - if: "{{ used_skips | count > 0 }}"
+        then:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: "{{ used_skips }}"
+
+automation:
+  - id: vacuum_schedule_start
+    alias: Vacuum - start a run on schedule
+    description: >-
+      At each run's start time, if the run is on and today's day switch is on,
+      starts it. If "skip next" is on, switches that off instead.
+    mode: queued
+    max: 3
+    triggers:
+      - trigger: time
+        at: input_datetime.vacuum_run_1_time
+        id: "1"
+      - trigger: time
+        at: input_datetime.vacuum_run_2_time
+        id: "2"
+      - trigger: time
+        at: input_datetime.vacuum_run_3_time
+        id: "3"
+    conditions:
+      - condition: template
+        value_template: >-
+          {{ is_state('input_boolean.vacuum_run_' ~ trigger.id ~ '_enabled', 'on')
+             and is_state('input_boolean.vacuum_run_' ~ trigger.id ~ '_' ~ (now().strftime('%a') | lower), 'on') }}
+    actions:
+      - if: "{{ is_state('input_boolean.vacuum_run_' ~ trigger.id ~ '_skip_next', 'on') }}"
+        then:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: "input_boolean.vacuum_run_{{ trigger.id }}_skip_next"
+        else:
+          - action: script.vacuum_run
+            data:
+              run: "{{ trigger.id }}"
+
+  # The evening before a run that has its reminder switched on. The button
+  # turns "skip next" on from the notification.
+  - id: vacuum_reminder
+    alias: Vacuum - reminder the evening before
+    description: >-
+      At 20:00, for each run that is on, has its reminder on, runs tomorrow and
+      is not already skipped, sends a reminder with a Skip button.
+    mode: single
+    triggers:
+      - trigger: time
+        at: "20:00:00"
+    actions:
+      - repeat:
+          for_each: ["1", "2", "3"]
+          sequence:
+            - variables:
+                run: "{{ repeat.item }}"
+                tomorrow: "{{ (now() + timedelta(days=1)).strftime('%a') | lower }}"
+            - if: >-
+                {{ is_state('input_boolean.vacuum_run_' ~ run ~ '_enabled', 'on')
+                   and is_state('input_boolean.vacuum_run_' ~ run ~ '_reminder', 'on')
+                   and is_state('input_boolean.vacuum_run_' ~ run ~ '_' ~ tomorrow, 'on')
+                   and not is_state('input_boolean.vacuum_run_' ~ run ~ '_skip_next', 'on') }}
+              then:
+                - action: script.vacuum_notify
+                  data:
+                    title: >-
+                      {% from 'vacuum.jinja' import vacuum_run_name %}
+                      {{ vacuum_run_name(run) }} vacuum tomorrow at
+                      {{ states('input_datetime.vacuum_run_' ~ run ~ '_time')[:5] }}
+                    message: >-
+                      {% from 'vacuum.jinja' import vacuum_run_rooms %}
+                      {{ vacuum_run_rooms(run) | from_json | rejectattr('skip') | map(attribute='name') | join(', ') }}.
+                      Clear the floors, or skip it if anyone will be in.
+                    data:
+                      tag: "vacuum-reminder-{{ run }}"
+                      actions:
+                        - action: "SKIP_VACUUM_RUN_{{ run }}"
+                          title: Skip tomorrow
+
+  - id: vacuum_reminder_skip_pressed
+    alias: Vacuum - skip button pressed on a reminder
+    mode: queued
+    triggers:
+      - trigger: event
+        event_type: mobile_app_notification_action
+        event_data:
+          action: SKIP_VACUUM_RUN_1
+        id: "1"
+      - trigger: event
+        event_type: mobile_app_notification_action
+        event_data:
+          action: SKIP_VACUUM_RUN_2
+        id: "2"
+      - trigger: event
+        event_type: mobile_app_notification_action
+        event_data:
+          action: SKIP_VACUUM_RUN_3
+        id: "3"
+    actions:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: "input_boolean.vacuum_run_{{ trigger.id }}_skip_next"
+      - action: script.vacuum_notify
+        data:
+          title: >-
+            {% from 'vacuum.jinja' import vacuum_run_name %}
+            {{ vacuum_run_name(trigger.id) }} vacuum skipped
+          message: The next start is off. The skip resets itself afterwards.
+          data:
+            tag: "vacuum-reminder-{{ trigger.id }}"
+
+input_text:
+  vacuum_run_1_name:
+    name: Vacuum run 1 name
+    icon: mdi:rename
+    max: 24
+  vacuum_run_2_name:
+    name: Vacuum run 2 name
+    icon: mdi:rename
+    max: 24
+  vacuum_run_3_name:
+    name: Vacuum run 3 name
+    icon: mdi:rename
+    max: 24
+
+input_datetime:
+  vacuum_run_1_time:
+    name: Vacuum run 1 start time
+    icon: mdi:clock-outline
+    has_date: false
+    has_time: true
+  vacuum_run_2_time:
+    name: Vacuum run 2 start time
+    icon: mdi:clock-outline
+    has_date: false
+    has_time: true
+  vacuum_run_3_time:
+    name: Vacuum run 3 start time
+    icon: mdi:clock-outline
+    has_date: false
+    has_time: true
+
+input_boolean:
+  # One-off skips: the room is left out of the next run that reaches it.
+  vacuum_skip_once_kitchen:
+    name: Vacuum skip Kitchen once
+    icon: mdi:robot-vacuum-off
+  vacuum_skip_once_dining_room:
+    name: Vacuum skip Dining room once
+    icon: mdi:robot-vacuum-off
+  vacuum_skip_once_corridor:
+    name: Vacuum skip Corridor once
+    icon: mdi:robot-vacuum-off
+  vacuum_skip_once_bathroom:
+    name: Vacuum skip Bathroom once
+    icon: mdi:robot-vacuum-off
+  vacuum_skip_once_green_room:
+    name: Vacuum skip Green room once
+    icon: mdi:robot-vacuum-off
+  vacuum_skip_once_large_bedroom:
+    name: Vacuum skip Large bedroom once
+    icon: mdi:robot-vacuum-off
+  vacuum_skip_once_small_bedroom:
+    name: Vacuum skip Small bedroom once
+    icon: mdi:robot-vacuum-off
+  vacuum_skip_once_living_room:
+    name: Vacuum skip Living room once
+    icon: mdi:robot-vacuum-off
+
+  # Run 1.
+  vacuum_run_1_enabled:
+    name: Vacuum run 1 on
+    icon: mdi:robot-vacuum
+  vacuum_run_1_skip_next:
+    name: Vacuum run 1 skip next
+    icon: mdi:robot-vacuum-off
+  vacuum_run_1_reminder:
+    name: Vacuum run 1 reminder the evening before
+    icon: mdi:bell-outline
+  vacuum_run_1_mon:
+    name: Vacuum run 1 Monday
+    icon: mdi:calendar
+  vacuum_run_1_tue:
+    name: Vacuum run 1 Tuesday
+    icon: mdi:calendar
+  vacuum_run_1_wed:
+    name: Vacuum run 1 Wednesday
+    icon: mdi:calendar
+  vacuum_run_1_thu:
+    name: Vacuum run 1 Thursday
+    icon: mdi:calendar
+  vacuum_run_1_fri:
+    name: Vacuum run 1 Friday
+    icon: mdi:calendar
+  vacuum_run_1_sat:
+    name: Vacuum run 1 Saturday
+    icon: mdi:calendar
+  vacuum_run_1_sun:
+    name: Vacuum run 1 Sunday
+    icon: mdi:calendar
+  vacuum_run_1_room_kitchen:
+    name: Vacuum run 1 Kitchen
+    icon: mdi:floor-plan
+  vacuum_run_1_room_dining_room:
+    name: Vacuum run 1 Dining room
+    icon: mdi:floor-plan
+  vacuum_run_1_room_corridor:
+    name: Vacuum run 1 Corridor
+    icon: mdi:floor-plan
+  vacuum_run_1_room_bathroom:
+    name: Vacuum run 1 Bathroom
+    icon: mdi:floor-plan
+  vacuum_run_1_room_green_room:
+    name: Vacuum run 1 Green room
+    icon: mdi:floor-plan
+  vacuum_run_1_room_large_bedroom:
+    name: Vacuum run 1 Large bedroom
+    icon: mdi:floor-plan
+  vacuum_run_1_room_small_bedroom:
+    name: Vacuum run 1 Small bedroom
+    icon: mdi:floor-plan
+  vacuum_run_1_room_living_room:
+    name: Vacuum run 1 Living room
+    icon: mdi:floor-plan
+
+  # Run 2.
+  vacuum_run_2_enabled:
+    name: Vacuum run 2 on
+    icon: mdi:robot-vacuum
+  vacuum_run_2_skip_next:
+    name: Vacuum run 2 skip next
+    icon: mdi:robot-vacuum-off
+  vacuum_run_2_reminder:
+    name: Vacuum run 2 reminder the evening before
+    icon: mdi:bell-outline
+  vacuum_run_2_mon:
+    name: Vacuum run 2 Monday
+    icon: mdi:calendar
+  vacuum_run_2_tue:
+    name: Vacuum run 2 Tuesday
+    icon: mdi:calendar
+  vacuum_run_2_wed:
+    name: Vacuum run 2 Wednesday
+    icon: mdi:calendar
+  vacuum_run_2_thu:
+    name: Vacuum run 2 Thursday
+    icon: mdi:calendar
+  vacuum_run_2_fri:
+    name: Vacuum run 2 Friday
+    icon: mdi:calendar
+  vacuum_run_2_sat:
+    name: Vacuum run 2 Saturday
+    icon: mdi:calendar
+  vacuum_run_2_sun:
+    name: Vacuum run 2 Sunday
+    icon: mdi:calendar
+  vacuum_run_2_room_kitchen:
+    name: Vacuum run 2 Kitchen
+    icon: mdi:floor-plan
+  vacuum_run_2_room_dining_room:
+    name: Vacuum run 2 Dining room
+    icon: mdi:floor-plan
+  vacuum_run_2_room_corridor:
+    name: Vacuum run 2 Corridor
+    icon: mdi:floor-plan
+  vacuum_run_2_room_bathroom:
+    name: Vacuum run 2 Bathroom
+    icon: mdi:floor-plan
+  vacuum_run_2_room_green_room:
+    name: Vacuum run 2 Green room
+    icon: mdi:floor-plan
+  vacuum_run_2_room_large_bedroom:
+    name: Vacuum run 2 Large bedroom
+    icon: mdi:floor-plan
+  vacuum_run_2_room_small_bedroom:
+    name: Vacuum run 2 Small bedroom
+    icon: mdi:floor-plan
+  vacuum_run_2_room_living_room:
+    name: Vacuum run 2 Living room
+    icon: mdi:floor-plan
+
+  # Run 3.
+  vacuum_run_3_enabled:
+    name: Vacuum run 3 on
+    icon: mdi:robot-vacuum
+  vacuum_run_3_skip_next:
+    name: Vacuum run 3 skip next
+    icon: mdi:robot-vacuum-off
+  vacuum_run_3_reminder:
+    name: Vacuum run 3 reminder the evening before
+    icon: mdi:bell-outline
+  vacuum_run_3_mon:
+    name: Vacuum run 3 Monday
+    icon: mdi:calendar
+  vacuum_run_3_tue:
+    name: Vacuum run 3 Tuesday
+    icon: mdi:calendar
+  vacuum_run_3_wed:
+    name: Vacuum run 3 Wednesday
+    icon: mdi:calendar
+  vacuum_run_3_thu:
+    name: Vacuum run 3 Thursday
+    icon: mdi:calendar
+  vacuum_run_3_fri:
+    name: Vacuum run 3 Friday
+    icon: mdi:calendar
+  vacuum_run_3_sat:
+    name: Vacuum run 3 Saturday
+    icon: mdi:calendar
+  vacuum_run_3_sun:
+    name: Vacuum run 3 Sunday
+    icon: mdi:calendar
+  vacuum_run_3_room_kitchen:
+    name: Vacuum run 3 Kitchen
+    icon: mdi:floor-plan
+  vacuum_run_3_room_dining_room:
+    name: Vacuum run 3 Dining room
+    icon: mdi:floor-plan
+  vacuum_run_3_room_corridor:
+    name: Vacuum run 3 Corridor
+    icon: mdi:floor-plan
+  vacuum_run_3_room_bathroom:
+    name: Vacuum run 3 Bathroom
+    icon: mdi:floor-plan
+  vacuum_run_3_room_green_room:
+    name: Vacuum run 3 Green room
+    icon: mdi:floor-plan
+  vacuum_run_3_room_large_bedroom:
+    name: Vacuum run 3 Large bedroom
+    icon: mdi:floor-plan
+  vacuum_run_3_room_small_bedroom:
+    name: Vacuum run 3 Small bedroom
+    icon: mdi:floor-plan
+  vacuum_run_3_room_living_room:
+    name: Vacuum run 3 Living room
+    icon: mdi:floor-plan
+
+template:
+  - sensor:
+      - name: Vacuum run 1 next start
+        unique_id: vacuum_run_1_next_start
+        device_class: timestamp
+        icon: mdi:robot-vacuum
+        state: >-
+          {% from 'vacuum.jinja' import vacuum_run_next %}
+          {% set next = vacuum_run_next(1) | trim %}
+          {{ next if next else none }}
+        attributes:
+          run_name: >-
+            {% from 'vacuum.jinja' import vacuum_run_name %}
+            {{ vacuum_run_name(1) }}
+          rooms: >-
+            {% from 'vacuum.jinja' import vacuum_run_rooms %}
+            {{ vacuum_run_rooms(1) | from_json | rejectattr('skip') | map(attribute='name') | join(', ') }}
+          skipped_rooms: >-
+            {% from 'vacuum.jinja' import vacuum_run_rooms %}
+            {{ vacuum_run_rooms(1) | from_json | selectattr('skip') | map(attribute='name') | join(', ') }}
+          skip_next: "{{ is_state('input_boolean.vacuum_run_1_skip_next', 'on') }}"
+      - name: Vacuum run 2 next start
+        unique_id: vacuum_run_2_next_start
+        device_class: timestamp
+        icon: mdi:robot-vacuum
+        state: >-
+          {% from 'vacuum.jinja' import vacuum_run_next %}
+          {% set next = vacuum_run_next(2) | trim %}
+          {{ next if next else none }}
+        attributes:
+          run_name: >-
+            {% from 'vacuum.jinja' import vacuum_run_name %}
+            {{ vacuum_run_name(2) }}
+          rooms: >-
+            {% from 'vacuum.jinja' import vacuum_run_rooms %}
+            {{ vacuum_run_rooms(2) | from_json | rejectattr('skip') | map(attribute='name') | join(', ') }}
+          skipped_rooms: >-
+            {% from 'vacuum.jinja' import vacuum_run_rooms %}
+            {{ vacuum_run_rooms(2) | from_json | selectattr('skip') | map(attribute='name') | join(', ') }}
+          skip_next: "{{ is_state('input_boolean.vacuum_run_2_skip_next', 'on') }}"
+      - name: Vacuum run 3 next start
+        unique_id: vacuum_run_3_next_start
+        device_class: timestamp
+        icon: mdi:robot-vacuum
+        state: >-
+          {% from 'vacuum.jinja' import vacuum_run_next %}
+          {% set next = vacuum_run_next(3) | trim %}
+          {{ next if next else none }}
+        attributes:
+          run_name: >-
+            {% from 'vacuum.jinja' import vacuum_run_name %}
+            {{ vacuum_run_name(3) }}
+          rooms: >-
+            {% from 'vacuum.jinja' import vacuum_run_rooms %}
+            {{ vacuum_run_rooms(3) | from_json | rejectattr('skip') | map(attribute='name') | join(', ') }}
+          skipped_rooms: >-
+            {% from 'vacuum.jinja' import vacuum_run_rooms %}
+            {{ vacuum_run_rooms(3) | from_json | selectattr('skip') | map(attribute='name') | join(', ') }}
+          skip_next: "{{ is_state('input_boolean.vacuum_run_3_skip_next', 'on') }}"

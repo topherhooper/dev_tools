@@ -37,6 +37,12 @@ lovelace:
       icon: mdi:lan
       show_in_sidebar: true
       filename: dashboards/computers-network.yaml
+    robot-vacuum:
+      mode: yaml
+      title: Vacuum
+      icon: mdi:robot-vacuum
+      show_in_sidebar: true
+      filename: dashboards/vacuum.yaml
 
 logger:
   default: warning
