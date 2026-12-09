@@ -12,7 +12,7 @@
 {#-
   Every room on the robot's map, in the order a run cleans them. Returns JSON:
   [{slug, segment, name}]. `slug` is the suffix of the room's helpers
-  (input_boolean.vacuum_run_<n>_room_<slug>, input_boolean.vacuum_skip_<slug>).
+  (input_boolean.vacuum_run_<n>_room_<slug>, input_boolean.vacuum_skip_once_<slug>).
 
   Segment ids come from the roborock.get_maps action (map 0). Room names are
   edited in the Roborock app; after a rename, reload the Roborock integration
@@ -48,7 +48,7 @@
   {%- set ns = namespace(rooms=[]) -%}
   {%- for room in vacuum_rooms() | from_json -%}
     {%- if is_state('input_boolean.vacuum_run_' ~ run ~ '_room_' ~ room.slug, 'on') -%}
-      {%- set ns.rooms = ns.rooms + [dict(room, skip=is_state('input_boolean.vacuum_skip_' ~ room.slug, 'on'))] -%}
+      {%- set ns.rooms = ns.rooms + [dict(room, skip=is_state('input_boolean.vacuum_skip_once_' ~ room.slug, 'on'))] -%}
     {%- endif -%}
   {%- endfor -%}
   {{- ns.rooms | to_json -}}
