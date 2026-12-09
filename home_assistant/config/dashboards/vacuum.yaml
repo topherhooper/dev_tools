@@ -1,7 +1,7 @@
 # Vacuum: the Roborock Q5's whole schedule, editable from the app.
 # Every control here is a helper from packages/robot_vacuum.yaml, so a change
-# made on this page is the schedule; there is nothing to deploy. The "Coming up"
-# card reads the sensor.vacuum_run_<n>_next_start sensors from the same package.
+# made on this page is the schedule; there is nothing to deploy. The page lists
+# the schedules in use; tapping one shows its controls, and only its controls.
 views:
   - title: Vacuum
     path: vacuum
@@ -39,40 +39,196 @@ views:
               - type: entity
                 entity: sensor.roborock_q5_vacuum_error
                 icon: mdi:alert-circle-outline
-          - type: heading
-            heading: Coming up
-            heading_style: subtitle
-          - type: markdown
-            content: |-
-              {% set ns = namespace(runs=[]) -%}
-              {% for n in [1, 2, 3] -%}
-              {% set e = 'sensor.vacuum_run_' ~ n ~ '_next_start' -%}
-              {% if has_value(e) -%}
-              {% set ns.runs = ns.runs + [dict(ts=as_timestamp(states(e)), name=state_attr(e, 'run_name'),
-                   rooms=state_attr(e, 'rooms'), skipped=state_attr(e, 'skipped_rooms'),
-                   skip=state_attr(e, 'skip_next'))] -%}
-              {% endif -%}
-              {% endfor -%}
-              {% set off = '<ha-icon icon="mdi:robot-vacuum-off" style="color: var(--warning-color);"></ha-icon>' -%}
-              {% set on = '<ha-icon icon="mdi:robot-vacuum" style="color: var(--primary-color);"></ha-icon>' -%}
-              {% for r in ns.runs | sort(attribute='ts') -%}
-              {% set d = r.ts | as_datetime | as_local -%}
-              {% set gap = (d.date() - now().date()).days -%}
-              {% set day = 'Today' if gap == 0 else 'Tomorrow' if gap == 1 else d.strftime('%A') -%}
-              {% set head = '**' ~ day ~ ' ' ~ d.strftime('%-I:%M %p') ~ ' · ' ~ r.name ~ '**' -%}
-              {% if r.skip -%}
-              {{ off }}  {{ head }} — skipped
-              {%- elif not r.rooms -%}
-              {{ off }}  {{ head }} — no rooms to clean
-              {%- else -%}
-              {{ on }}  {{ head }}
-              {{ r.rooms }}{% if r.skipped %} · <s>{{ r.skipped }}</s>{% endif %}
-              {%- endif %}
-
-              {% endfor -%}
-              {% if ns.runs | count == 0 %}Nothing is scheduled. Switch a run on below.{% endif %}
       - cards:
-          # Tap the title to rename the run.
+          - type: heading
+            heading: Schedules
+            heading_style: title
+            icon: mdi:calendar-clock
+          - type: markdown
+            content: Tap a schedule to change it below.
+          - type: custom:mushroom-template-card
+            entity: input_select.vacuum_run_selected
+            primary: "{{ state_attr('sensor.vacuum_run_1_next_start', 'run_name') }}"
+            secondary: |-
+              {% from 'vacuum.jinja' import vacuum_run_when %}{{ vacuum_run_when(1) }}
+              {{ state_attr('sensor.vacuum_run_1_next_start', 'rooms') or 'No rooms chosen' }}
+            multiline_secondary: true
+            icon: mdi:robot-vacuum
+            icon_color: "{{ 'teal' if is_state('input_boolean.vacuum_run_1_enabled', 'on') else 'disabled' }}"
+            badge_icon: "{{ 'mdi:pencil' if is_state(entity, '1') }}"
+            badge_color: blue
+            grid_options:
+              columns: 12
+            visibility:
+              - condition: state
+                entity: input_boolean.vacuum_run_1_exists
+                state: "on"
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_option
+              target:
+                entity_id: input_select.vacuum_run_selected
+              data:
+                option: "1"
+          - type: custom:mushroom-template-card
+            entity: input_select.vacuum_run_selected
+            primary: "{{ state_attr('sensor.vacuum_run_2_next_start', 'run_name') }}"
+            secondary: |-
+              {% from 'vacuum.jinja' import vacuum_run_when %}{{ vacuum_run_when(2) }}
+              {{ state_attr('sensor.vacuum_run_2_next_start', 'rooms') or 'No rooms chosen' }}
+            multiline_secondary: true
+            icon: mdi:robot-vacuum
+            icon_color: "{{ 'teal' if is_state('input_boolean.vacuum_run_2_enabled', 'on') else 'disabled' }}"
+            badge_icon: "{{ 'mdi:pencil' if is_state(entity, '2') }}"
+            badge_color: blue
+            grid_options:
+              columns: 12
+            visibility:
+              - condition: state
+                entity: input_boolean.vacuum_run_2_exists
+                state: "on"
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_option
+              target:
+                entity_id: input_select.vacuum_run_selected
+              data:
+                option: "2"
+          - type: custom:mushroom-template-card
+            entity: input_select.vacuum_run_selected
+            primary: "{{ state_attr('sensor.vacuum_run_3_next_start', 'run_name') }}"
+            secondary: |-
+              {% from 'vacuum.jinja' import vacuum_run_when %}{{ vacuum_run_when(3) }}
+              {{ state_attr('sensor.vacuum_run_3_next_start', 'rooms') or 'No rooms chosen' }}
+            multiline_secondary: true
+            icon: mdi:robot-vacuum
+            icon_color: "{{ 'teal' if is_state('input_boolean.vacuum_run_3_enabled', 'on') else 'disabled' }}"
+            badge_icon: "{{ 'mdi:pencil' if is_state(entity, '3') }}"
+            badge_color: blue
+            grid_options:
+              columns: 12
+            visibility:
+              - condition: state
+                entity: input_boolean.vacuum_run_3_exists
+                state: "on"
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_option
+              target:
+                entity_id: input_select.vacuum_run_selected
+              data:
+                option: "3"
+          - type: custom:mushroom-template-card
+            entity: input_select.vacuum_run_selected
+            primary: "{{ state_attr('sensor.vacuum_run_4_next_start', 'run_name') }}"
+            secondary: |-
+              {% from 'vacuum.jinja' import vacuum_run_when %}{{ vacuum_run_when(4) }}
+              {{ state_attr('sensor.vacuum_run_4_next_start', 'rooms') or 'No rooms chosen' }}
+            multiline_secondary: true
+            icon: mdi:robot-vacuum
+            icon_color: "{{ 'teal' if is_state('input_boolean.vacuum_run_4_enabled', 'on') else 'disabled' }}"
+            badge_icon: "{{ 'mdi:pencil' if is_state(entity, '4') }}"
+            badge_color: blue
+            grid_options:
+              columns: 12
+            visibility:
+              - condition: state
+                entity: input_boolean.vacuum_run_4_exists
+                state: "on"
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_option
+              target:
+                entity_id: input_select.vacuum_run_selected
+              data:
+                option: "4"
+          - type: custom:mushroom-template-card
+            entity: input_select.vacuum_run_selected
+            primary: "{{ state_attr('sensor.vacuum_run_5_next_start', 'run_name') }}"
+            secondary: |-
+              {% from 'vacuum.jinja' import vacuum_run_when %}{{ vacuum_run_when(5) }}
+              {{ state_attr('sensor.vacuum_run_5_next_start', 'rooms') or 'No rooms chosen' }}
+            multiline_secondary: true
+            icon: mdi:robot-vacuum
+            icon_color: "{{ 'teal' if is_state('input_boolean.vacuum_run_5_enabled', 'on') else 'disabled' }}"
+            badge_icon: "{{ 'mdi:pencil' if is_state(entity, '5') }}"
+            badge_color: blue
+            grid_options:
+              columns: 12
+            visibility:
+              - condition: state
+                entity: input_boolean.vacuum_run_5_exists
+                state: "on"
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_option
+              target:
+                entity_id: input_select.vacuum_run_selected
+              data:
+                option: "5"
+          - type: custom:mushroom-template-card
+            entity: input_select.vacuum_run_selected
+            primary: "{{ state_attr('sensor.vacuum_run_6_next_start', 'run_name') }}"
+            secondary: |-
+              {% from 'vacuum.jinja' import vacuum_run_when %}{{ vacuum_run_when(6) }}
+              {{ state_attr('sensor.vacuum_run_6_next_start', 'rooms') or 'No rooms chosen' }}
+            multiline_secondary: true
+            icon: mdi:robot-vacuum
+            icon_color: "{{ 'teal' if is_state('input_boolean.vacuum_run_6_enabled', 'on') else 'disabled' }}"
+            badge_icon: "{{ 'mdi:pencil' if is_state(entity, '6') }}"
+            badge_color: blue
+            grid_options:
+              columns: 12
+            visibility:
+              - condition: state
+                entity: input_boolean.vacuum_run_6_exists
+                state: "on"
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_option
+              target:
+                entity_id: input_select.vacuum_run_selected
+              data:
+                option: "6"
+          - type: custom:mushroom-template-card
+            primary: Add a schedule
+            icon: mdi:plus-circle
+            icon_color: green
+            grid_options:
+              columns: 12
+            visibility:
+              - condition: or
+                conditions:
+                  - condition: state
+                    entity: input_boolean.vacuum_run_1_exists
+                    state_not: "on"
+                  - condition: state
+                    entity: input_boolean.vacuum_run_2_exists
+                    state_not: "on"
+                  - condition: state
+                    entity: input_boolean.vacuum_run_3_exists
+                    state_not: "on"
+                  - condition: state
+                    entity: input_boolean.vacuum_run_4_exists
+                    state_not: "on"
+                  - condition: state
+                    entity: input_boolean.vacuum_run_5_exists
+                    state_not: "on"
+                  - condition: state
+                    entity: input_boolean.vacuum_run_6_exists
+                    state_not: "on"
+            tap_action:
+              action: perform-action
+              perform_action: script.vacuum_add_run
+      - visibility:
+          - condition: state
+            entity: input_select.vacuum_run_selected
+            state: "1"
+          - condition: state
+            entity: input_boolean.vacuum_run_1_exists
+            state: "on"
+        cards:
+          # Tap the title to rename the schedule.
           - type: custom:mushroom-template-card
             entity: input_text.vacuum_run_1_name
             primary: "{{ state_attr('sensor.vacuum_run_1_next_start', 'run_name') }}"
@@ -82,8 +238,8 @@ views:
               {% elif not has_value(e) %}No days chosen
               {% else %}Next: {{ (states(e) | as_datetime | as_local).strftime('%A %-I:%M %p') }}
               {%- if is_state('input_boolean.vacuum_run_1_skip_next', 'on') %} (skipped){% endif %}{% endif %}
-            icon: mdi:robot-vacuum
-            icon_color: "{{ 'teal' if is_state('input_boolean.vacuum_run_1_enabled', 'on') else 'disabled' }}"
+            icon: mdi:pencil
+            icon_color: blue
             tap_action:
               action: more-info
             grid_options:
@@ -285,7 +441,7 @@ views:
               columns: 6
           - type: custom:mushroom-template-card
             primary: Run now
-            secondary: Cleans this run's rooms straight away
+            secondary: Cleans these rooms straight away
             icon: mdi:play-circle
             icon_color: green
             grid_options:
@@ -296,9 +452,29 @@ views:
               data:
                 run: 1
               confirmation:
-                text: Start this run now?
-      - cards:
-          # Tap the title to rename the run.
+                text: Start this schedule's rooms now?
+          - type: custom:mushroom-template-card
+            primary: Delete this schedule
+            icon: mdi:delete-outline
+            icon_color: red
+            grid_options:
+              columns: 12
+            tap_action:
+              action: perform-action
+              perform_action: script.vacuum_delete_run
+              data:
+                run: 1
+              confirmation:
+                text: Delete this schedule? Its days and rooms are cleared.
+      - visibility:
+          - condition: state
+            entity: input_select.vacuum_run_selected
+            state: "2"
+          - condition: state
+            entity: input_boolean.vacuum_run_2_exists
+            state: "on"
+        cards:
+          # Tap the title to rename the schedule.
           - type: custom:mushroom-template-card
             entity: input_text.vacuum_run_2_name
             primary: "{{ state_attr('sensor.vacuum_run_2_next_start', 'run_name') }}"
@@ -308,8 +484,8 @@ views:
               {% elif not has_value(e) %}No days chosen
               {% else %}Next: {{ (states(e) | as_datetime | as_local).strftime('%A %-I:%M %p') }}
               {%- if is_state('input_boolean.vacuum_run_2_skip_next', 'on') %} (skipped){% endif %}{% endif %}
-            icon: mdi:robot-vacuum
-            icon_color: "{{ 'teal' if is_state('input_boolean.vacuum_run_2_enabled', 'on') else 'disabled' }}"
+            icon: mdi:pencil
+            icon_color: blue
             tap_action:
               action: more-info
             grid_options:
@@ -511,7 +687,7 @@ views:
               columns: 6
           - type: custom:mushroom-template-card
             primary: Run now
-            secondary: Cleans this run's rooms straight away
+            secondary: Cleans these rooms straight away
             icon: mdi:play-circle
             icon_color: green
             grid_options:
@@ -522,9 +698,29 @@ views:
               data:
                 run: 2
               confirmation:
-                text: Start this run now?
-      - cards:
-          # Tap the title to rename the run.
+                text: Start this schedule's rooms now?
+          - type: custom:mushroom-template-card
+            primary: Delete this schedule
+            icon: mdi:delete-outline
+            icon_color: red
+            grid_options:
+              columns: 12
+            tap_action:
+              action: perform-action
+              perform_action: script.vacuum_delete_run
+              data:
+                run: 2
+              confirmation:
+                text: Delete this schedule? Its days and rooms are cleared.
+      - visibility:
+          - condition: state
+            entity: input_select.vacuum_run_selected
+            state: "3"
+          - condition: state
+            entity: input_boolean.vacuum_run_3_exists
+            state: "on"
+        cards:
+          # Tap the title to rename the schedule.
           - type: custom:mushroom-template-card
             entity: input_text.vacuum_run_3_name
             primary: "{{ state_attr('sensor.vacuum_run_3_next_start', 'run_name') }}"
@@ -534,8 +730,8 @@ views:
               {% elif not has_value(e) %}No days chosen
               {% else %}Next: {{ (states(e) | as_datetime | as_local).strftime('%A %-I:%M %p') }}
               {%- if is_state('input_boolean.vacuum_run_3_skip_next', 'on') %} (skipped){% endif %}{% endif %}
-            icon: mdi:robot-vacuum
-            icon_color: "{{ 'teal' if is_state('input_boolean.vacuum_run_3_enabled', 'on') else 'disabled' }}"
+            icon: mdi:pencil
+            icon_color: blue
             tap_action:
               action: more-info
             grid_options:
@@ -737,7 +933,7 @@ views:
               columns: 6
           - type: custom:mushroom-template-card
             primary: Run now
-            secondary: Cleans this run's rooms straight away
+            secondary: Cleans these rooms straight away
             icon: mdi:play-circle
             icon_color: green
             grid_options:
@@ -748,7 +944,758 @@ views:
               data:
                 run: 3
               confirmation:
-                text: Start this run now?
+                text: Start this schedule's rooms now?
+          - type: custom:mushroom-template-card
+            primary: Delete this schedule
+            icon: mdi:delete-outline
+            icon_color: red
+            grid_options:
+              columns: 12
+            tap_action:
+              action: perform-action
+              perform_action: script.vacuum_delete_run
+              data:
+                run: 3
+              confirmation:
+                text: Delete this schedule? Its days and rooms are cleared.
+      - visibility:
+          - condition: state
+            entity: input_select.vacuum_run_selected
+            state: "4"
+          - condition: state
+            entity: input_boolean.vacuum_run_4_exists
+            state: "on"
+        cards:
+          # Tap the title to rename the schedule.
+          - type: custom:mushroom-template-card
+            entity: input_text.vacuum_run_4_name
+            primary: "{{ state_attr('sensor.vacuum_run_4_next_start', 'run_name') }}"
+            secondary: >-
+              {% set e = 'sensor.vacuum_run_4_next_start' %}
+              {% if not is_state('input_boolean.vacuum_run_4_enabled', 'on') %}Off
+              {% elif not has_value(e) %}No days chosen
+              {% else %}Next: {{ (states(e) | as_datetime | as_local).strftime('%A %-I:%M %p') }}
+              {%- if is_state('input_boolean.vacuum_run_4_skip_next', 'on') %} (skipped){% endif %}{% endif %}
+            icon: mdi:pencil
+            icon_color: blue
+            tap_action:
+              action: more-info
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: input_boolean.vacuum_run_4_enabled
+            name: Scheduled
+            icon: mdi:calendar-check
+            color: teal
+            tap_action:
+              action: toggle
+            icon_tap_action:
+              action: toggle
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: input_datetime.vacuum_run_4_time
+            name: Starts at
+            icon: mdi:clock-outline
+            color: teal
+            grid_options:
+              columns: 6
+          - type: custom:mushroom-chips-card
+            alignment: justify
+            chips:
+              - type: template
+                entity: input_boolean.vacuum_run_4_mon
+                content: Mon
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'teal' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_4_mon
+              - type: template
+                entity: input_boolean.vacuum_run_4_tue
+                content: Tue
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'teal' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_4_tue
+              - type: template
+                entity: input_boolean.vacuum_run_4_wed
+                content: Wed
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'teal' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_4_wed
+              - type: template
+                entity: input_boolean.vacuum_run_4_thu
+                content: Thu
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'teal' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_4_thu
+              - type: template
+                entity: input_boolean.vacuum_run_4_fri
+                content: Fri
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'teal' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_4_fri
+              - type: template
+                entity: input_boolean.vacuum_run_4_sat
+                content: Sat
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'teal' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_4_sat
+              - type: template
+                entity: input_boolean.vacuum_run_4_sun
+                content: Sun
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'teal' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_4_sun
+          - type: custom:mushroom-chips-card
+            chips:
+              - type: template
+                entity: input_boolean.vacuum_run_4_room_kitchen
+                content: Kitchen
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'blue' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_4_room_kitchen
+              - type: template
+                entity: input_boolean.vacuum_run_4_room_dining_room
+                content: Dining room
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'blue' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_4_room_dining_room
+              - type: template
+                entity: input_boolean.vacuum_run_4_room_corridor
+                content: Corridor
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'blue' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_4_room_corridor
+              - type: template
+                entity: input_boolean.vacuum_run_4_room_bathroom
+                content: Bathroom
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'blue' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_4_room_bathroom
+              - type: template
+                entity: input_boolean.vacuum_run_4_room_green_room
+                content: Green room
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'blue' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_4_room_green_room
+              - type: template
+                entity: input_boolean.vacuum_run_4_room_large_bedroom
+                content: Large bedroom
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'blue' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_4_room_large_bedroom
+              - type: template
+                entity: input_boolean.vacuum_run_4_room_small_bedroom
+                content: Small bedroom
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'blue' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_4_room_small_bedroom
+              - type: template
+                entity: input_boolean.vacuum_run_4_room_living_room
+                content: Living room
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'blue' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_4_room_living_room
+          - type: tile
+            entity: input_boolean.vacuum_run_4_skip_next
+            name: Skip next
+            icon: mdi:robot-vacuum-off
+            color: red
+            tap_action:
+              action: toggle
+            icon_tap_action:
+              action: toggle
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: input_boolean.vacuum_run_4_reminder
+            name: Remind evening before
+            icon: mdi:bell-outline
+            color: amber
+            tap_action:
+              action: toggle
+            icon_tap_action:
+              action: toggle
+            grid_options:
+              columns: 6
+          - type: custom:mushroom-template-card
+            primary: Run now
+            secondary: Cleans these rooms straight away
+            icon: mdi:play-circle
+            icon_color: green
+            grid_options:
+              columns: 12
+            tap_action:
+              action: perform-action
+              perform_action: script.vacuum_run
+              data:
+                run: 4
+              confirmation:
+                text: Start this schedule's rooms now?
+          - type: custom:mushroom-template-card
+            primary: Delete this schedule
+            icon: mdi:delete-outline
+            icon_color: red
+            grid_options:
+              columns: 12
+            tap_action:
+              action: perform-action
+              perform_action: script.vacuum_delete_run
+              data:
+                run: 4
+              confirmation:
+                text: Delete this schedule? Its days and rooms are cleared.
+      - visibility:
+          - condition: state
+            entity: input_select.vacuum_run_selected
+            state: "5"
+          - condition: state
+            entity: input_boolean.vacuum_run_5_exists
+            state: "on"
+        cards:
+          # Tap the title to rename the schedule.
+          - type: custom:mushroom-template-card
+            entity: input_text.vacuum_run_5_name
+            primary: "{{ state_attr('sensor.vacuum_run_5_next_start', 'run_name') }}"
+            secondary: >-
+              {% set e = 'sensor.vacuum_run_5_next_start' %}
+              {% if not is_state('input_boolean.vacuum_run_5_enabled', 'on') %}Off
+              {% elif not has_value(e) %}No days chosen
+              {% else %}Next: {{ (states(e) | as_datetime | as_local).strftime('%A %-I:%M %p') }}
+              {%- if is_state('input_boolean.vacuum_run_5_skip_next', 'on') %} (skipped){% endif %}{% endif %}
+            icon: mdi:pencil
+            icon_color: blue
+            tap_action:
+              action: more-info
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: input_boolean.vacuum_run_5_enabled
+            name: Scheduled
+            icon: mdi:calendar-check
+            color: teal
+            tap_action:
+              action: toggle
+            icon_tap_action:
+              action: toggle
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: input_datetime.vacuum_run_5_time
+            name: Starts at
+            icon: mdi:clock-outline
+            color: teal
+            grid_options:
+              columns: 6
+          - type: custom:mushroom-chips-card
+            alignment: justify
+            chips:
+              - type: template
+                entity: input_boolean.vacuum_run_5_mon
+                content: Mon
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'teal' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_5_mon
+              - type: template
+                entity: input_boolean.vacuum_run_5_tue
+                content: Tue
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'teal' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_5_tue
+              - type: template
+                entity: input_boolean.vacuum_run_5_wed
+                content: Wed
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'teal' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_5_wed
+              - type: template
+                entity: input_boolean.vacuum_run_5_thu
+                content: Thu
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'teal' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_5_thu
+              - type: template
+                entity: input_boolean.vacuum_run_5_fri
+                content: Fri
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'teal' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_5_fri
+              - type: template
+                entity: input_boolean.vacuum_run_5_sat
+                content: Sat
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'teal' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_5_sat
+              - type: template
+                entity: input_boolean.vacuum_run_5_sun
+                content: Sun
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'teal' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_5_sun
+          - type: custom:mushroom-chips-card
+            chips:
+              - type: template
+                entity: input_boolean.vacuum_run_5_room_kitchen
+                content: Kitchen
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'blue' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_5_room_kitchen
+              - type: template
+                entity: input_boolean.vacuum_run_5_room_dining_room
+                content: Dining room
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'blue' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_5_room_dining_room
+              - type: template
+                entity: input_boolean.vacuum_run_5_room_corridor
+                content: Corridor
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'blue' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_5_room_corridor
+              - type: template
+                entity: input_boolean.vacuum_run_5_room_bathroom
+                content: Bathroom
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'blue' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_5_room_bathroom
+              - type: template
+                entity: input_boolean.vacuum_run_5_room_green_room
+                content: Green room
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'blue' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_5_room_green_room
+              - type: template
+                entity: input_boolean.vacuum_run_5_room_large_bedroom
+                content: Large bedroom
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'blue' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_5_room_large_bedroom
+              - type: template
+                entity: input_boolean.vacuum_run_5_room_small_bedroom
+                content: Small bedroom
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'blue' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_5_room_small_bedroom
+              - type: template
+                entity: input_boolean.vacuum_run_5_room_living_room
+                content: Living room
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'blue' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_5_room_living_room
+          - type: tile
+            entity: input_boolean.vacuum_run_5_skip_next
+            name: Skip next
+            icon: mdi:robot-vacuum-off
+            color: red
+            tap_action:
+              action: toggle
+            icon_tap_action:
+              action: toggle
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: input_boolean.vacuum_run_5_reminder
+            name: Remind evening before
+            icon: mdi:bell-outline
+            color: amber
+            tap_action:
+              action: toggle
+            icon_tap_action:
+              action: toggle
+            grid_options:
+              columns: 6
+          - type: custom:mushroom-template-card
+            primary: Run now
+            secondary: Cleans these rooms straight away
+            icon: mdi:play-circle
+            icon_color: green
+            grid_options:
+              columns: 12
+            tap_action:
+              action: perform-action
+              perform_action: script.vacuum_run
+              data:
+                run: 5
+              confirmation:
+                text: Start this schedule's rooms now?
+          - type: custom:mushroom-template-card
+            primary: Delete this schedule
+            icon: mdi:delete-outline
+            icon_color: red
+            grid_options:
+              columns: 12
+            tap_action:
+              action: perform-action
+              perform_action: script.vacuum_delete_run
+              data:
+                run: 5
+              confirmation:
+                text: Delete this schedule? Its days and rooms are cleared.
+      - visibility:
+          - condition: state
+            entity: input_select.vacuum_run_selected
+            state: "6"
+          - condition: state
+            entity: input_boolean.vacuum_run_6_exists
+            state: "on"
+        cards:
+          # Tap the title to rename the schedule.
+          - type: custom:mushroom-template-card
+            entity: input_text.vacuum_run_6_name
+            primary: "{{ state_attr('sensor.vacuum_run_6_next_start', 'run_name') }}"
+            secondary: >-
+              {% set e = 'sensor.vacuum_run_6_next_start' %}
+              {% if not is_state('input_boolean.vacuum_run_6_enabled', 'on') %}Off
+              {% elif not has_value(e) %}No days chosen
+              {% else %}Next: {{ (states(e) | as_datetime | as_local).strftime('%A %-I:%M %p') }}
+              {%- if is_state('input_boolean.vacuum_run_6_skip_next', 'on') %} (skipped){% endif %}{% endif %}
+            icon: mdi:pencil
+            icon_color: blue
+            tap_action:
+              action: more-info
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: input_boolean.vacuum_run_6_enabled
+            name: Scheduled
+            icon: mdi:calendar-check
+            color: teal
+            tap_action:
+              action: toggle
+            icon_tap_action:
+              action: toggle
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: input_datetime.vacuum_run_6_time
+            name: Starts at
+            icon: mdi:clock-outline
+            color: teal
+            grid_options:
+              columns: 6
+          - type: custom:mushroom-chips-card
+            alignment: justify
+            chips:
+              - type: template
+                entity: input_boolean.vacuum_run_6_mon
+                content: Mon
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'teal' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_6_mon
+              - type: template
+                entity: input_boolean.vacuum_run_6_tue
+                content: Tue
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'teal' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_6_tue
+              - type: template
+                entity: input_boolean.vacuum_run_6_wed
+                content: Wed
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'teal' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_6_wed
+              - type: template
+                entity: input_boolean.vacuum_run_6_thu
+                content: Thu
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'teal' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_6_thu
+              - type: template
+                entity: input_boolean.vacuum_run_6_fri
+                content: Fri
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'teal' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_6_fri
+              - type: template
+                entity: input_boolean.vacuum_run_6_sat
+                content: Sat
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'teal' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_6_sat
+              - type: template
+                entity: input_boolean.vacuum_run_6_sun
+                content: Sun
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'teal' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_6_sun
+          - type: custom:mushroom-chips-card
+            chips:
+              - type: template
+                entity: input_boolean.vacuum_run_6_room_kitchen
+                content: Kitchen
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'blue' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_6_room_kitchen
+              - type: template
+                entity: input_boolean.vacuum_run_6_room_dining_room
+                content: Dining room
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'blue' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_6_room_dining_room
+              - type: template
+                entity: input_boolean.vacuum_run_6_room_corridor
+                content: Corridor
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'blue' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_6_room_corridor
+              - type: template
+                entity: input_boolean.vacuum_run_6_room_bathroom
+                content: Bathroom
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'blue' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_6_room_bathroom
+              - type: template
+                entity: input_boolean.vacuum_run_6_room_green_room
+                content: Green room
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'blue' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_6_room_green_room
+              - type: template
+                entity: input_boolean.vacuum_run_6_room_large_bedroom
+                content: Large bedroom
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'blue' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_6_room_large_bedroom
+              - type: template
+                entity: input_boolean.vacuum_run_6_room_small_bedroom
+                content: Small bedroom
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'blue' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_6_room_small_bedroom
+              - type: template
+                entity: input_boolean.vacuum_run_6_room_living_room
+                content: Living room
+                icon: "{{ 'mdi:check-circle' if is_state(entity, 'on') else 'mdi:circle-outline' }}"
+                icon_color: "{{ 'blue' if is_state(entity, 'on') else 'disabled' }}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.vacuum_run_6_room_living_room
+          - type: tile
+            entity: input_boolean.vacuum_run_6_skip_next
+            name: Skip next
+            icon: mdi:robot-vacuum-off
+            color: red
+            tap_action:
+              action: toggle
+            icon_tap_action:
+              action: toggle
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: input_boolean.vacuum_run_6_reminder
+            name: Remind evening before
+            icon: mdi:bell-outline
+            color: amber
+            tap_action:
+              action: toggle
+            icon_tap_action:
+              action: toggle
+            grid_options:
+              columns: 6
+          - type: custom:mushroom-template-card
+            primary: Run now
+            secondary: Cleans these rooms straight away
+            icon: mdi:play-circle
+            icon_color: green
+            grid_options:
+              columns: 12
+            tap_action:
+              action: perform-action
+              perform_action: script.vacuum_run
+              data:
+                run: 6
+              confirmation:
+                text: Start this schedule's rooms now?
+          - type: custom:mushroom-template-card
+            primary: Delete this schedule
+            icon: mdi:delete-outline
+            icon_color: red
+            grid_options:
+              columns: 12
+            tap_action:
+              action: perform-action
+              perform_action: script.vacuum_delete_run
+              data:
+                run: 6
+              confirmation:
+                text: Delete this schedule? Its days and rooms are cleared.
       - cards:
           - type: heading
             heading: Skip a room once
