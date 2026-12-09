@@ -1,0 +1,75 @@
+{#-
+  The robot vacuum's rooms and the arithmetic of its schedule, in one place.
+
+  Imported by packages/robot_vacuum.yaml (scripts, automations and the
+  "next start" sensors). The dashboard reads those sensors, so it never needs
+  its own copy.
+
+  Editing note: HA caches this file. After changing it, call
+  homeassistant.reload_custom_templates (or restart) or the old copy keeps running.
+-#}
+
+{#-
+  Every room on the robot's map, in the order a run cleans them. Returns JSON:
+  [{slug, segment, name}]. `slug` is the suffix of the room's helpers
+  (input_boolean.vacuum_run_<n>_room_<slug>, input_boolean.vacuum_skip_<slug>).
+
+  Segment ids come from the roborock.get_maps action (map 0). Room names are
+  edited in the Roborock app; after a rename, reload the Roborock integration
+  or get_maps keeps returning the old ones. (checked 2026-12-09)
+
+  The Living room is last because that is where the robot gets trapped, and a
+  trap ends the run rather than costing the other rooms.
+-#}
+{%- macro vacuum_rooms() -%}
+  {{- [
+        {'slug': 'kitchen', 'segment': 19, 'name': 'Kitchen'},
+        {'slug': 'dining_room', 'segment': 21, 'name': 'Dining room'},
+        {'slug': 'corridor', 'segment': 23, 'name': 'Corridor'},
+        {'slug': 'bathroom', 'segment': 18, 'name': 'Bathroom'},
+        {'slug': 'green_room', 'segment': 16, 'name': 'Green room'},
+        {'slug': 'large_bedroom', 'segment': 20, 'name': 'Large bedroom'},
+        {'slug': 'small_bedroom', 'segment': 22, 'name': 'Small bedroom'},
+        {'slug': 'living_room', 'segment': 17, 'name': 'Living room'}
+      ] | to_json -}}
+{%- endmacro -%}
+
+{#- What a run is called in notifications and on the dashboard. -#}
+{%- macro vacuum_run_name(run) -%}
+  {%- set name = states('input_text.vacuum_run_' ~ run ~ '_name') -%}
+  {{- name if name not in ('', 'unknown', 'unavailable') else 'Run ' ~ run -}}
+{%- endmacro -%}
+
+{#-
+  The rooms ticked for a run, in cleaning order, as JSON [{slug, segment, name, skip}].
+  `skip` is true while the room's one-off "skip once" switch is on.
+-#}
+{%- macro vacuum_run_rooms(run) -%}
+  {%- set ns = namespace(rooms=[]) -%}
+  {%- for room in vacuum_rooms() | from_json -%}
+    {%- if is_state('input_boolean.vacuum_run_' ~ run ~ '_room_' ~ room.slug, 'on') -%}
+      {%- set ns.rooms = ns.rooms + [dict(room, skip=is_state('input_boolean.vacuum_skip_' ~ room.slug, 'on'))] -%}
+    {%- endif -%}
+  {%- endfor -%}
+  {{- ns.rooms | to_json -}}
+{%- endmacro -%}
+
+{#-
+  When a run next starts, as an ISO timestamp: the first of the coming eight
+  days whose day switch is on, at the run's time. Empty when the run is switched
+  off or has no days.
+-#}
+{%- macro vacuum_run_next(run) -%}
+  {%- set at = states('input_datetime.vacuum_run_' ~ run ~ '_time') -%}
+  {%- set ns = namespace(next='') -%}
+  {%- if is_state('input_boolean.vacuum_run_' ~ run ~ '_enabled', 'on') and at not in ('unknown', 'unavailable') -%}
+    {%- for offset in range(0, 8) -%}
+      {%- set start = today_at(at) + timedelta(days=offset) -%}
+      {%- set day = start.strftime('%a') | lower -%}
+      {%- if ns.next == '' and start > now() and is_state('input_boolean.vacuum_run_' ~ run ~ '_' ~ day, 'on') -%}
+        {%- set ns.next = start.isoformat() -%}
+      {%- endif -%}
+    {%- endfor -%}
+  {%- endif -%}
+  {{- ns.next -}}
+{%- endmacro -%}
