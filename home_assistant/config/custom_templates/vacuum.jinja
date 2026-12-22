@@ -2,7 +2,7 @@
   The robot vacuum's rooms and the arithmetic of its schedule, in one place.
 
   Imported by packages/robot_vacuum.yaml (scripts, automations and the
-  "next start" sensors). The dashboard reads those sensors, so it never needs
+  "next start" sensors) and by the Vacuum dashboard's cards, so neither needs
   its own copy.
 
   Editing note: HA caches this file. After changing it, call
@@ -55,18 +55,65 @@
 {%- endmacro -%}
 
 {#-
-  When a run next starts, as an ISO timestamp: the first of the coming eight
-  days whose day switch is on, at the run's time. Empty when the run is switched
-  off or has no days.
+  The holiday hold: 'yes' if scheduled starts are held on the day of `at`
+  (now when left out), otherwise empty. The hold is a switch and two dates.
+  It holds from the first day held up to, not including, the "back on" day.
+  A "back on" day that is not after the first day means there is no end: it
+  holds until the switch is turned off. That is also what two untouched dates
+  give, so a hold nobody put an end on never lets go by itself.
+-#}
+{%- macro vacuum_held(at=none) -%}
+  {%- set day = (at if at is not none else now()).date().isoformat() -%}
+  {%- set first = states('input_datetime.vacuum_hold_from') -%}
+  {%- set back = states('input_datetime.vacuum_hold_back_on') -%}
+  {{- 'yes' if is_state('input_boolean.vacuum_hold', 'on') and first <= day
+        and (back <= first or day < back) else '' -}}
+{%- endmacro -%}
+
+{#-
+  'yes' once a hold with an end has run out and its switch is still on, which
+  is the moment to switch it off. Empty otherwise.
+-#}
+{%- macro vacuum_hold_over() -%}
+  {%- set first = states('input_datetime.vacuum_hold_from') -%}
+  {%- set back = states('input_datetime.vacuum_hold_back_on') -%}
+  {{- 'yes' if is_state('input_boolean.vacuum_hold', 'on') and back > first
+        and now().date().isoformat() >= back else '' -}}
+{%- endmacro -%}
+
+{#-
+  One line about the hold for the dashboard: "Off", "On hold until Saturday
+  2 January", "On hold until switched off", "Starts Thursday 24 December".
+-#}
+{%- macro vacuum_hold_when() -%}
+  {%- set first = states('input_datetime.vacuum_hold_from') -%}
+  {%- set back = states('input_datetime.vacuum_hold_back_on') -%}
+  {%- set ends = back > first -%}
+  {%- if not is_state('input_boolean.vacuum_hold', 'on') or vacuum_hold_over() -%}
+    Off
+  {%- elif vacuum_held() -%}
+    On hold until {{ (back | as_datetime).strftime('%A %-d %B') if ends else 'switched off' }}
+  {%- else -%}
+    Starts {{ (first | as_datetime).strftime('%A %-d %B') }}
+    {{- ', back on ' ~ (back | as_datetime).strftime('%A %-d %B') if ends else ', until switched off' -}}
+  {%- endif -%}
+{%- endmacro -%}
+
+{#-
+  When a run next starts, as an ISO timestamp: the first of the coming two
+  months' days whose day switch is on and that the holiday hold does not
+  cover, at the run's time. Empty when the run is switched off, has no days,
+  or is held for all of that time.
 -#}
 {%- macro vacuum_run_next(run) -%}
   {%- set at = states('input_datetime.vacuum_run_' ~ run ~ '_time') -%}
   {%- set ns = namespace(next='') -%}
   {%- if is_state('input_boolean.vacuum_run_' ~ run ~ '_enabled', 'on') and at not in ('unknown', 'unavailable') -%}
-    {%- for offset in range(0, 8) -%}
+    {%- for offset in range(0, 62) -%}
       {%- set start = today_at(at) + timedelta(days=offset) -%}
       {%- set day = start.strftime('%a') | lower -%}
-      {%- if ns.next == '' and start > now() and is_state('input_boolean.vacuum_run_' ~ run ~ '_' ~ day, 'on') -%}
+      {%- if ns.next == '' and start > now() and is_state('input_boolean.vacuum_run_' ~ run ~ '_' ~ day, 'on')
+            and not vacuum_held(start) -%}
         {%- set ns.next = start.isoformat() -%}
       {%- endif -%}
     {%- endfor -%}
@@ -91,20 +138,31 @@
 {%- endmacro -%}
 
 {#-
-  One line saying when a run next starts, for the dashboard's list of
-  schedules: "Tomorrow 9:00 PM", "Off", "No days chosen", with "skipped" added
-  while "skip next" is on.
+  One line saying when a run next starts, for the dashboard: "Tomorrow
+  9:00 PM", "Sat 2 Jan 9:00 PM", "Off", "No days chosen", "On hold", with
+  "skipped" added while "skip next" is on and "after the hold" when the hold
+  is what pushed it back.
 -#}
 {%- macro vacuum_run_when(run) -%}
   {%- set next = vacuum_run_next(run) -%}
-  {%- if not is_state('input_boolean.vacuum_run_' ~ run ~ '_enabled', 'on') -%}
+  {%- set prefix = 'input_boolean.vacuum_run_' ~ run ~ '_' -%}
+  {%- set ns = namespace(days=0) -%}
+  {%- for day in ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] -%}
+    {%- if is_state(prefix ~ day, 'on') -%}
+      {%- set ns.days = ns.days + 1 -%}
+    {%- endif -%}
+  {%- endfor -%}
+  {%- if not is_state(prefix ~ 'enabled', 'on') -%}
     Off
-  {%- elif not next -%}
+  {%- elif ns.days == 0 -%}
     No days chosen
+  {%- elif not next -%}
+    On hold
   {%- else -%}
     {%- set start = next | as_datetime | as_local -%}
     {%- set gap = (start.date() - now().date()).days -%}
-    {{- 'Today' if gap == 0 else 'Tomorrow' if gap == 1 else start.strftime('%A') }} {{ start.strftime('%-I:%M %p') -}}
-    {%- if is_state('input_boolean.vacuum_run_' ~ run ~ '_skip_next', 'on') %} · skipped{% endif -%}
+    {{- 'Today' if gap == 0 else 'Tomorrow' if gap == 1 else start.strftime('%A') if gap < 7 else start.strftime('%a %-d %b') }} {{ start.strftime('%-I:%M %p') -}}
+    {%- if vacuum_held() %} · after the hold{% endif -%}
+    {%- if is_state(prefix ~ 'skip_next', 'on') %} · skipped{% endif -%}
   {%- endif -%}
 {%- endmacro -%}

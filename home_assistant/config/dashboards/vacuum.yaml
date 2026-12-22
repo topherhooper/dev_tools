@@ -232,12 +232,7 @@ views:
           - type: custom:mushroom-template-card
             entity: input_text.vacuum_run_1_name
             primary: "{{ state_attr('sensor.vacuum_run_1_next_start', 'run_name') }}"
-            secondary: >-
-              {% set e = 'sensor.vacuum_run_1_next_start' %}
-              {% if not is_state('input_boolean.vacuum_run_1_enabled', 'on') %}Off
-              {% elif not has_value(e) %}No days chosen
-              {% else %}Next: {{ (states(e) | as_datetime | as_local).strftime('%A %-I:%M %p') }}
-              {%- if is_state('input_boolean.vacuum_run_1_skip_next', 'on') %} (skipped){% endif %}{% endif %}
+            secondary: "{% from 'vacuum.jinja' import vacuum_run_when %}{{ vacuum_run_when(1) }}"
             icon: mdi:pencil
             icon_color: blue
             tap_action:
@@ -478,12 +473,7 @@ views:
           - type: custom:mushroom-template-card
             entity: input_text.vacuum_run_2_name
             primary: "{{ state_attr('sensor.vacuum_run_2_next_start', 'run_name') }}"
-            secondary: >-
-              {% set e = 'sensor.vacuum_run_2_next_start' %}
-              {% if not is_state('input_boolean.vacuum_run_2_enabled', 'on') %}Off
-              {% elif not has_value(e) %}No days chosen
-              {% else %}Next: {{ (states(e) | as_datetime | as_local).strftime('%A %-I:%M %p') }}
-              {%- if is_state('input_boolean.vacuum_run_2_skip_next', 'on') %} (skipped){% endif %}{% endif %}
+            secondary: "{% from 'vacuum.jinja' import vacuum_run_when %}{{ vacuum_run_when(2) }}"
             icon: mdi:pencil
             icon_color: blue
             tap_action:
@@ -724,12 +714,7 @@ views:
           - type: custom:mushroom-template-card
             entity: input_text.vacuum_run_3_name
             primary: "{{ state_attr('sensor.vacuum_run_3_next_start', 'run_name') }}"
-            secondary: >-
-              {% set e = 'sensor.vacuum_run_3_next_start' %}
-              {% if not is_state('input_boolean.vacuum_run_3_enabled', 'on') %}Off
-              {% elif not has_value(e) %}No days chosen
-              {% else %}Next: {{ (states(e) | as_datetime | as_local).strftime('%A %-I:%M %p') }}
-              {%- if is_state('input_boolean.vacuum_run_3_skip_next', 'on') %} (skipped){% endif %}{% endif %}
+            secondary: "{% from 'vacuum.jinja' import vacuum_run_when %}{{ vacuum_run_when(3) }}"
             icon: mdi:pencil
             icon_color: blue
             tap_action:
@@ -970,12 +955,7 @@ views:
           - type: custom:mushroom-template-card
             entity: input_text.vacuum_run_4_name
             primary: "{{ state_attr('sensor.vacuum_run_4_next_start', 'run_name') }}"
-            secondary: >-
-              {% set e = 'sensor.vacuum_run_4_next_start' %}
-              {% if not is_state('input_boolean.vacuum_run_4_enabled', 'on') %}Off
-              {% elif not has_value(e) %}No days chosen
-              {% else %}Next: {{ (states(e) | as_datetime | as_local).strftime('%A %-I:%M %p') }}
-              {%- if is_state('input_boolean.vacuum_run_4_skip_next', 'on') %} (skipped){% endif %}{% endif %}
+            secondary: "{% from 'vacuum.jinja' import vacuum_run_when %}{{ vacuum_run_when(4) }}"
             icon: mdi:pencil
             icon_color: blue
             tap_action:
@@ -1216,12 +1196,7 @@ views:
           - type: custom:mushroom-template-card
             entity: input_text.vacuum_run_5_name
             primary: "{{ state_attr('sensor.vacuum_run_5_next_start', 'run_name') }}"
-            secondary: >-
-              {% set e = 'sensor.vacuum_run_5_next_start' %}
-              {% if not is_state('input_boolean.vacuum_run_5_enabled', 'on') %}Off
-              {% elif not has_value(e) %}No days chosen
-              {% else %}Next: {{ (states(e) | as_datetime | as_local).strftime('%A %-I:%M %p') }}
-              {%- if is_state('input_boolean.vacuum_run_5_skip_next', 'on') %} (skipped){% endif %}{% endif %}
+            secondary: "{% from 'vacuum.jinja' import vacuum_run_when %}{{ vacuum_run_when(5) }}"
             icon: mdi:pencil
             icon_color: blue
             tap_action:
@@ -1462,12 +1437,7 @@ views:
           - type: custom:mushroom-template-card
             entity: input_text.vacuum_run_6_name
             primary: "{{ state_attr('sensor.vacuum_run_6_next_start', 'run_name') }}"
-            secondary: >-
-              {% set e = 'sensor.vacuum_run_6_next_start' %}
-              {% if not is_state('input_boolean.vacuum_run_6_enabled', 'on') %}Off
-              {% elif not has_value(e) %}No days chosen
-              {% else %}Next: {{ (states(e) | as_datetime | as_local).strftime('%A %-I:%M %p') }}
-              {%- if is_state('input_boolean.vacuum_run_6_skip_next', 'on') %} (skipped){% endif %}{% endif %}
+            secondary: "{% from 'vacuum.jinja' import vacuum_run_when %}{{ vacuum_run_when(6) }}"
             icon: mdi:pencil
             icon_color: blue
             tap_action:
@@ -1696,6 +1666,40 @@ views:
                 run: 6
               confirmation:
                 text: Delete this schedule? Its days and rooms are cleared.
+      - cards:
+          - type: heading
+            heading: Holiday hold
+            heading_style: title
+            icon: mdi:beach
+          - type: markdown
+            content: >-
+              No scheduled starts or reminders while the hold covers the day.
+              Run now and the room buttons still work. Leave "Back on" at or
+              before "First day held" to hold until you switch it off.
+          - type: custom:mushroom-template-card
+            entity: input_boolean.vacuum_hold
+            primary: Hold the schedule
+            secondary: "{% from 'vacuum.jinja' import vacuum_hold_when %}{{ vacuum_hold_when() }}"
+            icon: mdi:beach
+            icon_color: "{{ 'amber' if is_state(entity, 'on') else 'disabled' }}"
+            grid_options:
+              columns: 12
+            tap_action:
+              action: toggle
+          - type: tile
+            entity: input_datetime.vacuum_hold_from
+            name: First day held
+            icon: mdi:calendar-start
+            color: amber
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: input_datetime.vacuum_hold_back_on
+            name: Back on
+            icon: mdi:calendar-end
+            color: amber
+            grid_options:
+              columns: 6
       - cards:
           - type: heading
             heading: Skip a room once
