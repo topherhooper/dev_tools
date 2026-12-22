@@ -11,7 +11,9 @@
 #   - a reminder the evening before, with a Skip button on the notification
 #   - a name, used on the dashboard and in notifications
 # A room also has a "skip once" switch of its own, which leaves it out of the
-# next run that reaches it. Helpers keep their values across restarts, so the
+# next run that reaches it. The holiday hold stops every scheduled start, and
+# the reminders for them, between two dates or until it is switched off;
+# "Run now" and "clean a room now" still work while it is on. Helpers keep their values across restarts, so the
 # schedule the house actually follows lives in Home Assistant, not in this repo.
 # The Roborock app's own scheduled cleaning must stay switched off, or it runs
 # alongside these.
@@ -335,8 +337,9 @@ automation:
   - id: vacuum_schedule_start
     alias: Vacuum - start a run on schedule
     description: >-
-      At each run's start time, if the run is on and today's day switch is on,
-      starts it. If "skip next" is on, switches that off instead.
+      At each run's start time, if the run is on, today's day switch is on and
+      the holiday hold does not cover today, starts it. If "skip next" is on,
+      switches that off instead. A held start leaves "skip next" alone.
     mode: queued
     max: 6
     triggers:
@@ -361,9 +364,11 @@ automation:
     conditions:
       - condition: template
         value_template: >-
+          {% from 'vacuum.jinja' import vacuum_held %}
           {{ is_state('input_boolean.vacuum_run_' ~ trigger.id ~ '_exists', 'on')
              and is_state('input_boolean.vacuum_run_' ~ trigger.id ~ '_enabled', 'on')
-             and is_state('input_boolean.vacuum_run_' ~ trigger.id ~ '_' ~ (now().strftime('%a') | lower), 'on') }}
+             and is_state('input_boolean.vacuum_run_' ~ trigger.id ~ '_' ~ (now().strftime('%a') | lower), 'on')
+             and vacuum_held() | trim == '' }}
     actions:
       - if: "{{ is_state('input_boolean.vacuum_run_' ~ trigger.id ~ '_skip_next', 'on') }}"
         then:
@@ -381,7 +386,7 @@ automation:
     alias: Vacuum - reminder the evening before
     description: >-
       At 20:00, for each run that is on, has its reminder on, runs tomorrow and
-      is not already skipped, sends a reminder with a Skip button.
+      is not already skipped or held, sends a reminder with a Skip button.
     mode: single
     triggers:
       - trigger: time
@@ -394,7 +399,9 @@ automation:
                 run: "{{ repeat.item }}"
                 tomorrow: "{{ (now() + timedelta(days=1)).strftime('%a') | lower }}"
             - if: >-
-                {{ is_state('input_boolean.vacuum_run_' ~ run ~ '_exists', 'on')
+                {% from 'vacuum.jinja' import vacuum_held %}
+                {{ vacuum_held(now() + timedelta(days=1)) | trim == ''
+                   and is_state('input_boolean.vacuum_run_' ~ run ~ '_exists', 'on')
                    and is_state('input_boolean.vacuum_run_' ~ run ~ '_enabled', 'on')
                    and is_state('input_boolean.vacuum_run_' ~ run ~ '_reminder', 'on')
                    and is_state('input_boolean.vacuum_run_' ~ run ~ '_' ~ tomorrow, 'on')
@@ -463,6 +470,55 @@ automation:
           data:
             tag: "vacuum-reminder-{{ trigger.id }}"
 
+  # Switching the hold on with last time's dates still in place would hold
+  # nothing, so stale dates are replaced with "from today, no end".
+  - id: vacuum_hold_switched_on
+    alias: Vacuum - holiday hold switched on
+    description: >-
+      When the hold is switched on and its "back on" day is today or earlier,
+      sets both dates to today, which holds from now until it is switched off.
+      Dates that reach into the future are left as they are.
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: input_boolean.vacuum_hold
+        to: "on"
+    conditions:
+      - condition: template
+        value_template: >-
+          {{ states('input_datetime.vacuum_hold_back_on') <= now().date().isoformat() }}
+    actions:
+      - action: input_datetime.set_datetime
+        target:
+          entity_id:
+            - input_datetime.vacuum_hold_from
+            - input_datetime.vacuum_hold_back_on
+        data:
+          date: "{{ now().date().isoformat() }}"
+
+  # The schedule is already running again by the date alone; this only puts
+  # the switch back so the dashboard does not show a hold that is over.
+  - id: vacuum_hold_ended
+    alias: Vacuum - holiday hold ended
+    description: >-
+      On the "back on" day (and at start-up, in case Home Assistant was down
+      at midnight), switches the hold off.
+    mode: single
+    triggers:
+      - trigger: time
+        at: input_datetime.vacuum_hold_back_on
+      - trigger: homeassistant
+        event: start
+    conditions:
+      - condition: template
+        value_template: >-
+          {% from 'vacuum.jinja' import vacuum_hold_over %}
+          {{ vacuum_hold_over() | trim != '' }}
+    actions:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.vacuum_hold
+
 input_select:
   # Which schedule the dashboard's editor is showing.
   vacuum_run_selected:
@@ -503,6 +559,18 @@ input_text:
     max: 24
 
 input_datetime:
+  # The holiday hold's two dates. See vacuum_held in vacuum.jinja for how
+  # they are read.
+  vacuum_hold_from:
+    name: Vacuum hold first day
+    icon: mdi:calendar-start
+    has_date: true
+    has_time: false
+  vacuum_hold_back_on:
+    name: Vacuum hold back on
+    icon: mdi:calendar-end
+    has_date: true
+    has_time: false
   vacuum_run_1_time:
     name: Vacuum run 1 start time
     icon: mdi:clock-outline
@@ -535,6 +603,12 @@ input_datetime:
     has_time: true
 
 input_boolean:
+  # The holiday hold: no scheduled starts or reminders while its dates cover
+  # the day.
+  vacuum_hold:
+    name: Vacuum holiday hold
+    icon: mdi:beach
+
   # One-off skips: the room is left out of the next run that reaches it.
   vacuum_skip_kitchen:
     name: Vacuum skip Kitchen once
