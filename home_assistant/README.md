@@ -112,13 +112,35 @@ Cloud, are the simpler routes, and either wants backup encryption switched on fi
 ## Dashboards
 
 Home is edited in the HA UI and lives in `.storage`, so only the backups hold it.
-Two dashboards are in YAML mode, registered under `lovelace:` in `configuration.yaml`:
+Several dashboards are in YAML mode, registered under `lovelace:` in `configuration.yaml`:
 
 - Monitoring Hub (`config/dashboards/monitoring-hub.yaml`) is for the house itself:
   climate, air quality, appliances.
 - Network (`config/dashboards/computers-network.yaml`, URL `/computers-network`) lists the
   devices on the home network. Anything about computers or the network goes here, not on
   the hub.
+
+### Household dashboards
+
+Four phone dashboards, one per kind of person, so each phone opens to what its owner
+needs. They are named for roles, not people, because this repo is public.
+
+| Dashboard | URL | For |
+| --- | --- | --- |
+| Family (`dashboards/family.yaml`) | `/family-home` | the adults who run the house |
+| DADU (`dashboards/dadu.yaml`) | `/dadu-stay` | whoever is staying in the DADU |
+| Helping out (`dashboards/helping-out.yaml`) | `/helping-out` | grandparents and sitters |
+| Guest (`dashboards/guest.yaml`) | `/guest-welcome` | visitors, on a screen in the house |
+
+Each person signs in with their own regular (non-administrator) user and picks their
+dashboard under their profile → **Dashboard** on that phone. Hiding the others from the
+sidebar is also done per user in the profile. This is tidiness, not access control: Home
+Assistant cannot limit a user to certain devices.
+
+`packages/household.yaml` holds what the four share: the "DADU in use" switch behind the
+**I'm here** / **Heading out** buttons, and text helpers for phone numbers, the address,
+the guest Wi-Fi and house notes. Those are typed on the Family dashboard and stay in Home
+Assistant; a card for an empty helper is hidden.
 
 Edit the file, deploy, then pick **Refresh** from the dashboard's menu; the UI editor is
 disabled for these. A newly registered dashboard only appears after a restart

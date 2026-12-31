@@ -1,0 +1,53 @@
+# Guest: for visitors, shown on a screen in the house or a shared sign-in.
+# No cameras and no bedrooms. The Wi-Fi and house notes are typed on the Family
+# dashboard and kept in Home Assistant, not here.
+views:
+  - title: Welcome
+    path: welcome
+    icon: mdi:hand-wave
+    type: sections
+    max_columns: 1
+    sections:
+      - cards:
+          - type: heading
+            heading: Welcome
+            heading_style: title
+            icon: mdi:hand-wave
+          - type: weather-forecast
+            entity: weather.forecast_home
+            show_forecast: true
+            forecast_type: daily
+          - type: markdown
+            content: "**Wi-Fi:** {{ states('input_text.household_guest_wifi') }}"
+            visibility:
+              - condition: state
+                entity: input_text.household_guest_wifi
+                state_not:
+                  - ""
+                  - unknown
+          - type: markdown
+            content: "{{ states('input_text.household_guest_notes') }}"
+            visibility:
+              - condition: state
+                entity: input_text.household_guest_notes
+                state_not:
+                  - ""
+                  - unknown
+      - cards:
+          - type: heading
+            heading: TVs and music
+            heading_style: title
+            icon: mdi:television
+          - type: tile
+            entity: media_player.living_room_tv
+            name: Living room TV
+          - type: tile
+            entity: media_player.green_room_tv
+            name: Green room TV
+          - type: tile
+            entity: media_player.dining_room_speaker
+            name: Dining room speaker
+            grid_options:
+              columns: 12
+            features:
+              - type: media-player-volume-slider

@@ -1,0 +1,64 @@
+# Household: the shared pieces behind the per-person phone dashboards
+# (dashboards/family.yaml, dadu.yaml, helping-out.yaml, guest.yaml).
+#
+# The repo is public, so nothing personal is written here. Phone numbers, the
+# address, the guest Wi-Fi and the house notes are typed into the text helpers
+# below from the Family dashboard ("Notes for helpers and guests") and live only
+# in Home Assistant. A card for an empty helper stays hidden.
+
+input_boolean:
+  dadu_occupied:
+    name: DADU in use
+    icon: mdi:home-account
+
+input_text:
+  household_contacts:
+    name: Who to call
+    icon: mdi:phone
+    max: 255
+  household_doctor:
+    name: Doctor
+    icon: mdi:stethoscope
+    max: 255
+  household_address:
+    name: Address for 911
+    icon: mdi:map-marker
+    max: 255
+  household_helper_notes:
+    name: Notes for helpers
+    icon: mdi:note-text-outline
+    max: 255
+  household_guest_wifi:
+    name: Guest Wi-Fi
+    icon: mdi:wifi
+    max: 255
+  household_guest_notes:
+    name: Notes for guests
+    icon: mdi:note-text-outline
+    max: 255
+
+script:
+  dadu_arrive:
+    alias: "DADU: I'm here"
+    icon: mdi:home-import-outline
+    mode: single
+    sequence:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.dadu_occupied
+
+  # Heating, cooling and lights join these two scripts once the DADU has any in
+  # Home Assistant; today it only has the doorbell and two speakers.
+  dadu_leave:
+    alias: "DADU: Heading out"
+    icon: mdi:home-export-outline
+    mode: single
+    sequence:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.dadu_occupied
+      - action: media_player.turn_off
+        target:
+          entity_id:
+            - media_player.shed_speaker
+            - media_player.shed_bathroom_speaker

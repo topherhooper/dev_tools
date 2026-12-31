@@ -43,6 +43,32 @@ lovelace:
       icon: mdi:robot-vacuum
       show_in_sidebar: true
       filename: dashboards/vacuum.yaml
+    # Per-person phone dashboards. Each person picks theirs as the default in
+    # their profile; see "Household dashboards" in the README.
+    family-home:
+      mode: yaml
+      title: Family
+      icon: mdi:home-heart
+      show_in_sidebar: true
+      filename: dashboards/family.yaml
+    dadu-stay:
+      mode: yaml
+      title: DADU
+      icon: mdi:home-account
+      show_in_sidebar: true
+      filename: dashboards/dadu.yaml
+    helping-out:
+      mode: yaml
+      title: Helping out
+      icon: mdi:hand-heart
+      show_in_sidebar: true
+      filename: dashboards/helping-out.yaml
+    guest-welcome:
+      mode: yaml
+      title: Guest
+      icon: mdi:hand-wave
+      show_in_sidebar: true
+      filename: dashboards/guest.yaml
 
 logger:
   default: warning
