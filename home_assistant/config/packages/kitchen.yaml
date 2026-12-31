@@ -1,0 +1,387 @@
+# Kitchen: what to eat first, and what to buy.
+#
+#   todo.use_soon         perishables, each with a use-by date. A "Local to-do" list
+#                         named "Use soon", created once in the UI (see the README).
+#   todo.shopping_list    Home Assistant's built-in shopping list.
+#   sensor.kitchen_eat_first
+#       state      how many things on Use soon are two days from their date or closer
+#       items      list of {name, due, days, when}, soonest first
+#       summary    the same in a few words, for a tile
+#
+# The lists are filled and read from outside the house too: grocery receipts are
+# turned into rows of a Google Sheet, and a meal plan becomes shopping-list rows.
+# Nothing outside can reach Home Assistant, so both sides meet in the one
+# spreadsheet the Google Sheets integration owns. Its tabs:
+#
+#   Feed            read     Item | Use by | Note        one row per delivered perishable
+#   Inbox           read     List | Action | Item | Due | Note      one row per request
+#   In kitchen      written  a snapshot of Use soon, a new row each time it changes
+#   Shopping list   written  a snapshot of the shopping list, likewise
+#
+# Feed and Inbox only ever grow, so "new" means "below the last row handled",
+# which is what the two counters remember. A row is handled once: ticking an item
+# off here is never undone by the sheet. The newest row of a snapshot tab is the
+# list as it stands.
+#
+# This repo is public, so the id of the sheet's entry is not written here. It is
+# typed once into input_text.kitchen_sheet_entry (the README says where to find
+# it). While that is empty everything below that talks to the sheet stays idle
+# and the two lists still work on their own.
+
+input_text:
+  kitchen_sheet_entry:
+    name: Kitchen sheet link
+    icon: mdi:link-variant
+    max: 255
+
+input_number:
+  kitchen_feed_rows_done:
+    name: Kitchen sheet Feed rows handled
+    icon: mdi:table-arrow-down
+    min: 0
+    max: 1000000
+    step: 1
+    mode: box
+  kitchen_inbox_rows_done:
+    name: Kitchen sheet Inbox rows handled
+    icon: mdi:table-arrow-down
+    min: 0
+    max: 1000000
+    step: 1
+    mode: box
+
+template:
+  # todo entities only expose a count, so the items are fetched and kept here for
+  # the dashboard and the nudge. Refetched when the count changes, and just after
+  # midnight because "tomorrow" has moved.
+  - triggers:
+      - trigger: state
+        entity_id: todo.use_soon
+      - trigger: time
+        at: "00:01:00"
+      - trigger: homeassistant
+        event: start
+      - trigger: event
+        event_type: event_template_reloaded
+    actions:
+      - action: todo.get_items
+        target:
+          entity_id: todo.use_soon
+        data:
+          status: needs_action
+        response_variable: kitchen
+    sensor:
+      - name: Kitchen eat first
+        unique_id: kitchen_eat_first
+        icon: mdi:food-apple-outline
+        state_class: measurement
+        state: >-
+          {% from 'kitchen.jinja' import eat_first %}
+          {{ eat_first(kitchen['todo.use_soon']['items']) | from_json | count }}
+        attributes:
+          items: >-
+            {% from 'kitchen.jinja' import eat_first %}
+            {{ eat_first(kitchen['todo.use_soon']['items']) | from_json }}
+          summary: >-
+            {% from 'kitchen.jinja' import eat_first %}
+            {% set first = eat_first(kitchen['todo.use_soon']['items']) | from_json %}
+            {% set ns = namespace(parts=[]) %}
+            {%- for i in first[:2] %}
+            {%- set ns.parts = ns.parts + [i.name.split(' (')[0] ~ ' ' ~ i.when] %}
+            {%- endfor -%}
+            {% if first | count == 0 %}Nothing needs eating yet
+            {%- else %}{{ ns.parts | join(' · ') }}
+            {%- if first | count > 2 %} · {{ first | count - 2 }} more{% endif %}{% endif %}
+
+script:
+  kitchen_pull:
+    alias: "Kitchen: check the sheet"
+    description: >-
+      Reads the rows of the sheet's Feed and Inbox tabs that have not been handled
+      yet and applies them to the Use soon list and the shopping list.
+    icon: mdi:table-sync
+    mode: single
+    max_exceeded: silent
+    sequence:
+      - variables:
+          entry: "{{ states('input_text.kitchen_sheet_entry') | trim }}"
+      - condition: template
+        value_template: "{{ entry not in ['', 'unknown', 'unavailable'] }}"
+      - action: google_sheets.get_sheet
+        data:
+          config_entry: "{{ entry }}"
+          worksheet: Feed
+          rows: 100000
+        response_variable: feed
+      - action: google_sheets.get_sheet
+        data:
+          config_entry: "{{ entry }}"
+          worksheet: Inbox
+          rows: 100000
+        response_variable: inbox
+      - action: todo.get_items
+        target:
+          entity_id:
+            - todo.use_soon
+            - todo.shopping_list
+        data:
+          status:
+            - needs_action
+            - completed
+        response_variable: lists
+      - variables:
+          feed_done: "{{ states('input_number.kitchen_feed_rows_done') | float(0) | int }}"
+          inbox_done: "{{ states('input_number.kitchen_inbox_rows_done') | float(0) | int }}"
+          # What is already on Use soon, ticked or not, as "name|date". A Feed row
+          # that matches is skipped, so a counter that was reset cannot double the list.
+          have: >-
+            {% set ns = namespace(keys=[]) %}
+            {%- for i in lists['todo.use_soon']['items'] %}
+            {%- set ns.keys = ns.keys + [i.summary ~ '|' ~ (i.due | default('', true) | string)[:10]] %}
+            {%- endfor %}
+            {{ ns.keys }}
+          # Row 1 of each tab is its header, hence the floor of 1. A perishable
+          # first seen more than three days past its date is old news (the first
+          # read of a sheet that has been filling for weeks) and is left out. A row
+          # whose date cannot be read is added bare and dated by the tidy below.
+          feed_new: >-
+            {% set today = now().date() %}
+            {% set ns = namespace(rows=[]) %}
+            {%- for row in feed['range'] %}
+            {%- if loop.index > [feed_done, 1] | max and row | count > 0 and row[0] | string | trim %}
+            {%- set name = row[0] | string | trim %}
+            {%- set due = strptime((row[1] if row | count > 1 else '') | string | trim, '%Y-%m-%d', none) %}
+            {%- set day = due.strftime('%Y-%m-%d') if due is not none else '' %}
+            {%- if (name ~ '|' ~ day) not in have and (due is none or (due.date() - today).days >= -3) %}
+            {%- set ns.rows = ns.rows + [{
+                  'which': 'use_soon', 'action': 'add', 'name': name, 'due': day,
+                  'note': (row[2] if row | count > 2 else '') | string | trim}] %}
+            {%- endif %}
+            {%- endif %}
+            {%- endfor %}
+            {{ ns.rows }}
+          inbox_new: >-
+            {% set ns = namespace(rows=[]) %}
+            {%- for row in inbox['range'] %}
+            {%- if loop.index > [inbox_done, 1] | max and row | count > 1 %}
+            {%- set which = row[0] | string | lower | trim %}
+            {%- set name = (row[2] if row | count > 2 else '') | string | trim %}
+            {%- set due = strptime((row[3] if row | count > 3 else '') | string | trim, '%Y-%m-%d', none) %}
+            {%- set ns.rows = ns.rows + [{
+                  'which': 'use_soon' if 'use' in which or 'kitchen' in which else 'shopping',
+                  'action': row[1] | string | lower | trim, 'name': name,
+                  'due': due.strftime('%Y-%m-%d') if due is not none else '',
+                  'note': (row[4] if row | count > 4 else '') | string | trim}] %}
+            {%- endif %}
+            {%- endfor %}
+            {{ ns.rows }}
+      - repeat:
+          for_each: "{{ feed_new + inbox_new }}"
+          sequence:
+            - variables:
+                want: "{{ repeat.item }}"
+                target_list: >-
+                  {{ 'todo.use_soon' if repeat.item.which == 'use_soon' else 'todo.shopping_list' }}
+            # One bad row must not stop the rest, and must not be retried forever:
+            # every step carries on after an error and the counters still move on.
+            - choose:
+                - conditions: "{{ want.action == 'add' and want.name == '' }}"
+                  sequence: []
+                - conditions: "{{ want.action == 'add' and want.which == 'use_soon' and want.due != '' }}"
+                  sequence:
+                    - action: todo.add_item
+                      continue_on_error: true
+                      target:
+                        entity_id: todo.use_soon
+                      data:
+                        item: "{{ want.name }}"
+                        due_date: "{{ want.due }}"
+                        description: "{{ want.note }}"
+                - conditions: "{{ want.action == 'add' and want.which == 'use_soon' }}"
+                  sequence:
+                    - action: todo.add_item
+                      continue_on_error: true
+                      target:
+                        entity_id: todo.use_soon
+                      data:
+                        item: "{{ want.name }}"
+                        description: "{{ want.note }}"
+                # The shopping list takes a name and nothing else.
+                - conditions: "{{ want.action == 'add' }}"
+                  sequence:
+                    - action: todo.add_item
+                      continue_on_error: true
+                      target:
+                        entity_id: todo.shopping_list
+                      data:
+                        item: "{{ want.name }}"
+                - conditions: "{{ want.action == 'done' and want.name != '' }}"
+                  sequence:
+                    - action: todo.update_item
+                      continue_on_error: true
+                      target:
+                        entity_id: "{{ target_list }}"
+                      data:
+                        item: "{{ want.name }}"
+                        status: completed
+                - conditions: "{{ want.action == 'remove' and want.name != '' }}"
+                  sequence:
+                    - action: todo.remove_item
+                      continue_on_error: true
+                      target:
+                        entity_id: "{{ target_list }}"
+                      data:
+                        item: "{{ want.name }}"
+                - conditions: "{{ want.action == 'clear' }}"
+                  sequence:
+                    - action: todo.remove_completed_items
+                      continue_on_error: true
+                      target:
+                        entity_id: "{{ target_list }}"
+      # Never lowered: while the Feed tab is still loading its import it can be one
+      # row long for a moment, and a lowered counter would add everything again.
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.kitchen_feed_rows_done
+        data:
+          value: "{{ [feed_done, feed['range'] | count] | max }}"
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.kitchen_inbox_rows_done
+        data:
+          value: "{{ [inbox_done, inbox['range'] | count] | max }}"
+
+automation:
+  - id: kitchen_pull_hourly
+    alias: Kitchen - check the sheet every hour
+    description: >-
+      The receipts are read into the sheet in the evening, at about a quarter past
+      the hour, so ten to the hour finds them settled.
+    triggers:
+      - trigger: time_pattern
+        minutes: 50
+    actions:
+      - action: script.kitchen_pull
+
+  - id: kitchen_push_lists
+    alias: Kitchen - copy both lists to the sheet when either changes
+    description: >-
+      Appends one row to the sheet's "In kitchen" tab and one to its "Shopping
+      list" tab, so whoever reads the sheet sees the lists as they stand.
+    # A burst of changes (a delivery arriving, a list being ticked through)
+    # restarts the wait, so it ends in one pair of rows and not twenty.
+    mode: restart
+    triggers:
+      - trigger: state
+        entity_id:
+          - todo.use_soon
+          - todo.shopping_list
+      # A renamed item or a moved date does not change the count, so nothing
+      # above fires. Once a night catches those.
+      - trigger: time
+        at: "03:40:00"
+    variables:
+      entry: "{{ states('input_text.kitchen_sheet_entry') | trim }}"
+    conditions:
+      - condition: template
+        value_template: "{{ entry not in ['', 'unknown', 'unavailable'] }}"
+    actions:
+      - delay: "00:00:30"
+      - action: todo.get_items
+        target:
+          entity_id:
+            - todo.use_soon
+            - todo.shopping_list
+        data:
+          status: needs_action
+        response_variable: lists
+      - action: google_sheets.append_sheet
+        data:
+          config_entry: "{{ entry }}"
+          worksheet: In kitchen
+          data:
+            count: "{{ lists['todo.use_soon']['items'] | count }}"
+            items: >-
+              {% from 'kitchen.jinja' import list_lines %}
+              {{ list_lines(lists['todo.use_soon']['items']) }}
+      - action: google_sheets.append_sheet
+        data:
+          config_entry: "{{ entry }}"
+          worksheet: Shopping list
+          data:
+            count: "{{ lists['todo.shopping_list']['items'] | count }}"
+            items: >-
+              {% from 'kitchen.jinja' import list_lines %}
+              {{ list_lines(lists['todo.shopping_list']['items']) }}
+
+  - id: kitchen_use_soon_tidy
+    alias: Kitchen - date what was added by hand, and clear what was ticked off
+    description: >-
+      Something typed onto Use soon with no date, leftovers mostly, gets four
+      days, the usual fridge life of cooked food, so it sorts into the list and
+      can be nudged about. Each night the ticked items are cleared; until then
+      a tick made by mistake can be undone.
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: todo.use_soon
+        id: changed
+      - trigger: time
+        at: "03:30:00"
+        id: night
+    actions:
+      - choose:
+          - conditions:
+              - condition: trigger
+                id: night
+            sequence:
+              - action: todo.remove_completed_items
+                target:
+                  entity_id: todo.use_soon
+        default:
+          - action: todo.get_items
+            target:
+              entity_id: todo.use_soon
+            data:
+              status: needs_action
+            response_variable: open
+          - repeat:
+              for_each: >-
+                {{ open['todo.use_soon']['items'] | rejectattr('due', 'defined')
+                   | map(attribute='uid') | list }}
+              sequence:
+                - action: todo.update_item
+                  continue_on_error: true
+                  target:
+                    entity_id: todo.use_soon
+                  data:
+                    item: "{{ repeat.item }}"
+                    due_date: "{{ (now() + timedelta(days=4)).date() | string }}"
+
+  - id: kitchen_eat_first_nudge
+    alias: Kitchen - afternoon nudge for food to eat today or tomorrow
+    description: >-
+      One notification at four, in time to plan dinner around it, and only when
+      something is due. Food more than two days past its date is dropped from
+      the nudge so a forgotten item does not nag every day; it stays on the list.
+    triggers:
+      - trigger: time
+        at: "16:00:00"
+    variables:
+      due: >-
+        {{ (state_attr('sensor.kitchen_eat_first', 'items') or [])
+           | selectattr('days', 'le', 1) | selectattr('days', 'ge', -2) | list }}
+    conditions:
+      - condition: template
+        value_template: "{{ due | count > 0 }}"
+    actions:
+      - action: notify.mobile_app_pixel_8
+        data:
+          title: Eat first
+          message: >-
+            {% set ns = namespace(parts=[]) %}
+            {%- for i in due %}{% set ns.parts = ns.parts + [i.name ~ ' (' ~ i.when ~ ')'] %}{% endfor -%}
+            {{ ns.parts | join(', ') }}
+          data:
+            tag: kitchen_eat_first
+            clickAction: /family-home/use-soon

@@ -32,6 +32,23 @@ views:
             tap_action:
               action: navigate
               navigation_path: /monitoring-hub
+          # Only there when something on the Use soon list is two days from its
+          # date or closer; packages/kitchen.yaml keeps the sensor.
+          - type: tile
+            entity: sensor.kitchen_eat_first
+            name: Eat first
+            icon: mdi:food-apple
+            color: deep-orange
+            state_content: summary
+            grid_options:
+              columns: 12
+            tap_action:
+              action: navigate
+              navigation_path: /family-home/use-soon
+            visibility:
+              - condition: numeric_state
+                entity: sensor.kitchen_eat_first
+                above: 0
       - cards:
           - type: heading
             heading: Heating and cooling
@@ -116,8 +133,19 @@ views:
               action: navigate
               navigation_path: /robot-vacuum
           - type: tile
+            entity: todo.use_soon
+            name: Use soon
+            icon: mdi:fridge-outline
+            tap_action:
+              action: navigate
+              navigation_path: /family-home/use-soon
+          - type: tile
             entity: todo.shopping_list
             name: Shopping list
+            icon: mdi:cart-outline
+            tap_action:
+              action: navigate
+              navigation_path: /family-home/shopping
       - cards:
           - type: heading
             heading: Notes for helpers and guests
@@ -135,3 +163,77 @@ views:
               - entity: input_text.household_helper_notes
               - entity: input_text.household_guest_wifi
               - entity: input_text.household_guest_notes
+
+  # Use soon and Shopping: the two kitchen lists, a tab each so neither hides
+  # below the other on a phone. packages/kitchen.yaml fills and reads them.
+  - title: Use soon
+    path: use-soon
+    icon: mdi:fridge-outline
+    type: sections
+    max_columns: 2
+    sections:
+      - cards:
+          - type: heading
+            heading: Use soon
+            heading_style: title
+            icon: mdi:fridge-outline
+          - type: markdown
+            text_only: true
+            content: >-
+              {% set first = state_attr('sensor.kitchen_eat_first', 'items') or [] %}
+              {% if first | count > 0 %}
+              <ha-alert alert-type="warning" title="Eat first">
+              {% for i in first %}{{ i.name }}, <b>{{ i.when }}</b>{{ '<br>' if not loop.last }}{% endfor %}
+              </ha-alert>
+              {% else %}
+              <ha-alert alert-type="success">Nothing needs eating in the next two days.</ha-alert>
+              {% endif %}
+          - type: todo-list
+            entity: todo.use_soon
+            display_order: duedate_asc
+      - cards:
+          - type: heading
+            heading: How this list works
+            heading_style: subtitle
+            icon: mdi:information-outline
+          - type: markdown
+            content: >-
+              Groceries that arrive land here with a use-by date. Tick something
+              off when it is eaten or gone. Anything you add by hand, leftovers
+              say, gets four days unless you give it a date.
+          - type: tile
+            entity: script.kitchen_pull
+            name: Check the sheet now
+            icon: mdi:table-sync
+            grid_options:
+              columns: 12
+            visibility:
+              - condition: state
+                entity: input_text.kitchen_sheet_entry
+                state_not:
+                  - ""
+                  - unknown
+          - type: markdown
+            content: >-
+              The grocery sheet is not linked yet, so new deliveries do not
+              arrive here by themselves.
+            visibility:
+              - condition: state
+                entity: input_text.kitchen_sheet_entry
+                state:
+                  - ""
+                  - unknown
+
+  - title: Shopping
+    path: shopping
+    icon: mdi:cart-outline
+    type: sections
+    max_columns: 2
+    sections:
+      - cards:
+          - type: heading
+            heading: Shopping list
+            heading_style: title
+            icon: mdi:cart-outline
+          - type: todo-list
+            entity: todo.shopping_list

@@ -1,0 +1,59 @@
+{#-
+  Shared Jinja for packages/kitchen.yaml and the Kitchen view of the Family dashboard.
+
+  Editing note: HA caches this file. After changing it, call
+  homeassistant.reload_custom_templates (or restart) or the old copy keeps running.
+-#}
+
+{#-
+  eat_first(items): the food on the "Use soon" list that should be eaten first.
+
+  `items` is the list todo.get_items returns for todo.use_soon. Returns a JSON array
+  of {name, due, days, when}, soonest first, holding every open item whose use-by
+  date is `window` days away or less. An item with no date is never urgent.
+
+  `when` is how a person would say it: "today", "tomorrow", a weekday, or
+  "past its date". `days` is negative once the date has passed.
+-#}
+{%- macro eat_first(items, window=2) -%}
+  {%- set today = now().date() -%}
+  {%- set ns = namespace(rows=[]) -%}
+  {%- for item in items | default([], true) -%}
+    {%- set due = strptime((item.due | default('', true) | string)[:10], '%Y-%m-%d', none) -%}
+    {%- if due is not none -%}
+      {%- set days = (due.date() - today).days -%}
+      {%- if days <= window -%}
+        {%- if days < 0 -%}
+          {%- set when = 'past its date' -%}
+        {%- elif days == 0 -%}
+          {%- set when = 'today' -%}
+        {%- elif days == 1 -%}
+          {%- set when = 'tomorrow' -%}
+        {%- else -%}
+          {%- set when = due.strftime('%A') -%}
+        {%- endif -%}
+        {%- set ns.rows = ns.rows + [{
+              'name': item.summary, 'due': due.strftime('%Y-%m-%d'),
+              'days': days, 'when': when}] -%}
+      {%- endif -%}
+    {%- endif -%}
+  {%- endfor -%}
+  {{ ns.rows | sort(attribute='days') | to_json }}
+{%- endmacro -%}
+
+{#-
+  list_lines(items): one line per open item, for the snapshot written to the sheet.
+  Dated items first, soonest first, as "2027-01-02  Pork chops, 1.4 lb".
+-#}
+{%- macro list_lines(items) -%}
+  {%- set ns = namespace(dated=[], plain=[]) -%}
+  {%- for item in items | default([], true) -%}
+    {%- set due = (item.due | default('', true) | string)[:10] -%}
+    {%- if due -%}
+      {%- set ns.dated = ns.dated + [due ~ '  ' ~ item.summary] -%}
+    {%- else -%}
+      {%- set ns.plain = ns.plain + [item.summary] -%}
+    {%- endif -%}
+  {%- endfor -%}
+  {{ (ns.dated | sort + ns.plain) | join('\n') }}
+{%- endmacro -%}

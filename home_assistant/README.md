@@ -187,6 +187,40 @@ the alert rule in `custom_templates/lan_watch.jinja`. The sensor's `listening` a
 says which of ARP and DHCP it managed to open; if one is missing, the Home Assistant log
 has a "LAN Watch cannot listen" line saying why.
 
+## Kitchen lists
+
+`packages/kitchen.yaml` keeps two lists, each with its own tab on the Family dashboard:
+
+- **Use soon** (`todo.use_soon`): perishables with a use-by date. `sensor.kitchen_eat_first`
+  counts the ones two days from their date or closer, which puts an **Eat first** tile on
+  the Family page and sends one notification at 4 pm when something is due today or
+  tomorrow. Something added by hand with no date gets four days. Ticked items are cleared
+  overnight.
+- **Shopping** (`todo.shopping_list`): Home Assistant's own shopping list.
+
+Nothing outside the house can reach Home Assistant, so the lists are filled and read
+through one Google Sheet. Every hour the package reads new rows from its **Feed** tab
+(`Item | Use by | Note`, one row per delivered perishable) and **Inbox** tab
+(`List | Action | Item | Due | Note`, where List is `shopping` or `use soon` and Action is
+`add`, `done`, `remove` or `clear`). Whenever a list changes it appends the whole list as
+one row to the **In kitchen** or **Shopping list** tab, so the newest row there is the
+list as it stands. Rows in Feed and Inbox are handled once and must only ever be added,
+never deleted or reordered.
+
+One-time setup, all in the Home Assistant UI:
+
+1. Settings → Devices & services → Add integration → **Local to-do**, named `Use soon`.
+   The lists and the dashboard work from here on; the rest only adds the sheet.
+2. Add integration → **Google Sheets** (it needs the Google Cloud OAuth client the Nest
+   integration already uses, with the Sheets and Drive APIs enabled). It creates a
+   spreadsheet called "Home Assistant" and can read and write that one document only.
+3. In that spreadsheet add the four tabs above, with the header rows shown for Feed and
+   Inbox. Feed can be a formula that imports from wherever the receipts are kept.
+4. Copy the integration entry's id (the `config_entry=` part of its page address under
+   Devices & services) into **Kitchen sheet link** (`input_text.kitchen_sheet_entry`)
+   under Settings → Devices & services → Helpers. The id is typed there because this repo
+   is public; while the helper is empty nothing talks to the sheet.
+
 ## Getting config onto the host
 
 - **Any install type (default):** `hactl deploy` uses rsync over SSH. It needs `rsync` on
