@@ -1,0 +1,93 @@
+# DADU: the phone dashboard for whoever is staying in the DADU.
+# Few, large controls. The DADU's devices are still named "shed" in Home
+# Assistant. It has no heating, cooling or lights here yet; add them above the
+# speakers when it does, and to script.dadu_arrive / script.dadu_leave.
+views:
+  - title: DADU
+    path: dadu
+    icon: mdi:home-account
+    type: sections
+    max_columns: 1
+    sections:
+      - cards:
+          - type: heading
+            heading: DADU
+            heading_style: title
+            icon: mdi:home-account
+          - type: weather-forecast
+            entity: weather.forecast_home
+            show_forecast: true
+            forecast_type: daily
+          - type: tile
+            entity: script.dadu_arrive
+            name: I'm here
+            icon: mdi:home-import-outline
+            color: green
+            hide_state: true
+            vertical: true
+            tap_action:
+              action: perform-action
+              perform_action: script.dadu_arrive
+            visibility:
+              - condition: state
+                entity: input_boolean.dadu_occupied
+                state: "off"
+            grid_options:
+              columns: 12
+              rows: 2
+          - type: tile
+            entity: script.dadu_leave
+            name: Heading out
+            icon: mdi:home-export-outline
+            color: orange
+            hide_state: true
+            vertical: true
+            tap_action:
+              action: perform-action
+              perform_action: script.dadu_leave
+            visibility:
+              - condition: state
+                entity: input_boolean.dadu_occupied
+                state: "on"
+            grid_options:
+              columns: 12
+              rows: 2
+      - cards:
+          - type: heading
+            heading: At the door
+            heading_style: title
+            icon: mdi:doorbell-video
+          - type: picture-entity
+            entity: camera.shed_doorbell
+            name: DADU door
+            show_state: false
+            camera_view: auto
+      - cards:
+          - type: heading
+            heading: Speakers
+            heading_style: title
+            icon: mdi:speaker
+          - type: tile
+            entity: media_player.shed_speaker
+            name: Main room
+            grid_options:
+              columns: 12
+            features:
+              - type: media-player-volume-slider
+          - type: tile
+            entity: media_player.shed_bathroom_speaker
+            name: Bathroom
+            grid_options:
+              columns: 12
+            features:
+              - type: media-player-volume-slider
+      - cards:
+          - type: heading
+            heading: Main house
+            heading_style: title
+            icon: mdi:home-outline
+          - type: picture-entity
+            entity: camera.front_door
+            name: Front door
+            show_state: false
+            camera_view: auto

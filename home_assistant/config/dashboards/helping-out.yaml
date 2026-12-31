@@ -1,0 +1,111 @@
+# Helping out: the phone dashboard for grandparents and sitters.
+# Only what someone minding the house and the kids needs. The "Good to know"
+# lines are typed on the Family dashboard and kept in Home Assistant, not here.
+views:
+  - title: Helping out
+    path: helping-out
+    icon: mdi:hand-heart
+    type: sections
+    max_columns: 1
+    sections:
+      - cards:
+          - type: heading
+            heading: Good to know
+            heading_style: title
+            icon: mdi:information-outline
+          - type: markdown
+            content: "**Who to call:** {{ states('input_text.household_contacts') }}"
+            visibility:
+              - condition: state
+                entity: input_text.household_contacts
+                state_not:
+                  - ""
+                  - unknown
+          - type: markdown
+            content: "**Doctor:** {{ states('input_text.household_doctor') }}"
+            visibility:
+              - condition: state
+                entity: input_text.household_doctor
+                state_not:
+                  - ""
+                  - unknown
+          - type: markdown
+            content: "**Address for 911:** {{ states('input_text.household_address') }}"
+            visibility:
+              - condition: state
+                entity: input_text.household_address
+                state_not:
+                  - ""
+                  - unknown
+          - type: markdown
+            content: "{{ states('input_text.household_helper_notes') }}"
+            visibility:
+              - condition: state
+                entity: input_text.household_helper_notes
+                state_not:
+                  - ""
+                  - unknown
+      - cards:
+          - type: heading
+            heading: Kids' rooms
+            heading_style: title
+            icon: mdi:bed
+          - type: tile
+            entity: sensor.astrid_s_temp_temperature
+            name: Astrid's room
+          - type: tile
+            entity: light.astrid_light
+            name: Astrid's light
+          - type: tile
+            entity: media_player.yoto_player
+            name: Yoto player
+            grid_options:
+              columns: 12
+            features:
+              - type: media-player-volume-slider
+          - type: tile
+            entity: light.my_rest_light
+            name: Hatch light
+          - type: tile
+            entity: media_player.my_rest_media_player
+            name: Hatch sound
+      - cards:
+          - type: heading
+            heading: Too warm or too cold
+            heading_style: title
+            icon: mdi:thermostat
+          - type: tile
+            entity: climate.master_bedroom
+            name: Master bedroom thermostat
+            grid_options:
+              columns: 12
+            features:
+              - type: target-temperature
+          - type: tile
+            entity: climate.astrid_s_temp
+            name: Astrid's room thermostat
+            grid_options:
+              columns: 12
+            features:
+              - type: target-temperature
+      - cards:
+          - type: heading
+            heading: At the door
+            heading_style: title
+            icon: mdi:doorbell-video
+          - type: picture-entity
+            entity: camera.front_door
+            name: Front door
+            show_state: false
+            camera_view: auto
+      - cards:
+          - type: heading
+            heading: TVs
+            heading_style: title
+            icon: mdi:television
+          - type: tile
+            entity: media_player.living_room_tv
+            name: Living room TV
+          - type: tile
+            entity: media_player.bw_room_tv
+            name: Upstairs TV

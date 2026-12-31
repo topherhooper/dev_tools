@@ -1,0 +1,137 @@
+# Family: the phone dashboard for the adults who run the house.
+# One scrolling page, most-used controls first. Shared helpers and the DADU
+# scripts come from packages/household.yaml.
+views:
+  - title: Family
+    path: family
+    icon: mdi:home-heart
+    type: sections
+    max_columns: 2
+    sections:
+      - cards:
+          - type: heading
+            heading: Right now
+            heading_style: title
+            icon: mdi:home-heart
+          - type: weather-forecast
+            entity: weather.forecast_home
+            show_forecast: false
+          - type: tile
+            entity: person.christopher_hooper
+            name: Topher
+          - type: tile
+            entity: input_boolean.dadu_occupied
+            name: DADU
+            state_content: state
+            icon: mdi:home-account
+          - type: tile
+            entity: sensor.house_alerts
+            name: House alerts
+            grid_options:
+              columns: 12
+            tap_action:
+              action: navigate
+              navigation_path: /monitoring-hub
+      - cards:
+          - type: heading
+            heading: Heating and cooling
+            heading_style: title
+            icon: mdi:thermostat
+          - type: tile
+            entity: climate.master_bedroom
+            name: Master bedroom
+            grid_options:
+              columns: 12
+            features:
+              - type: target-temperature
+          - type: tile
+            entity: climate.astrid_s_temp
+            name: Astrid's room
+            grid_options:
+              columns: 12
+            features:
+              - type: target-temperature
+      - cards:
+          - type: heading
+            heading: Lights
+            heading_style: title
+            icon: mdi:lightbulb-group
+          - type: tile
+            entity: light.upstairs
+            name: Upstairs
+            features:
+              - type: light-brightness
+          - type: tile
+            entity: light.office
+            name: Office
+            features:
+              - type: light-brightness
+          - type: tile
+            entity: light.astrid_light
+            name: Astrid's light
+          - type: tile
+            entity: light.my_rest_light
+            name: Hatch light
+      - cards:
+          - type: heading
+            heading: Doors
+            heading_style: title
+            icon: mdi:doorbell-video
+          - type: picture-entity
+            entity: camera.front_door
+            name: Front door
+            show_state: false
+            camera_view: auto
+          - type: picture-entity
+            entity: camera.shed_doorbell
+            name: DADU door
+            show_state: false
+            camera_view: auto
+      - cards:
+          - type: heading
+            heading: TVs and speakers
+            heading_style: title
+            icon: mdi:television
+          - type: tile
+            entity: media_player.living_room_tv
+            name: Living room TV
+          - type: tile
+            entity: media_player.bw_room_tv
+            name: Upstairs TV
+          - type: tile
+            entity: media_player.green_room_tv
+            name: Green room TV
+          - type: tile
+            entity: media_player.dining_room_speaker
+            name: Dining room speaker
+      - cards:
+          - type: heading
+            heading: Around the house
+            heading_style: title
+            icon: mdi:home-outline
+          - type: tile
+            entity: vacuum.roborock_q5
+            name: Vacuum
+            tap_action:
+              action: navigate
+              navigation_path: /robot-vacuum
+          - type: tile
+            entity: todo.shopping_list
+            name: Shopping list
+      - cards:
+          - type: heading
+            heading: Notes for helpers and guests
+            heading_style: title
+            icon: mdi:note-edit-outline
+          - type: markdown
+            content: >-
+              What you type here shows on the Helping out and Guest dashboards.
+              An empty line stays hidden there.
+          - type: entities
+            entities:
+              - entity: input_text.household_contacts
+              - entity: input_text.household_doctor
+              - entity: input_text.household_address
+              - entity: input_text.household_helper_notes
+              - entity: input_text.household_guest_wifi
+              - entity: input_text.household_guest_notes
