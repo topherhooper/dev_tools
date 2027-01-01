@@ -11,8 +11,12 @@
 
 {#-
   Every room on the robot's map, in the order a run cleans them. Returns JSON:
-  [{slug, segment, name}]. `slug` is the suffix of the room's helpers
+  [{slug, segment, name, keep_out}]. `slug` is the suffix of the room's helpers
   (input_boolean.vacuum_run_<n>_room_<slug>, input_boolean.vacuum_skip_once_<slug>).
+  `name` must match the room's name in the Roborock app, because the robot
+  reports where it is by that name. `keep_out` marks a bedroom: the robot is
+  turned round if it is found there while cleaning some other room (see
+  "Vacuum - out of a bedroom it was not sent to" in packages/robot_vacuum.yaml).
 
   Segment ids come from the roborock.get_maps action (map 0). Room names are
   edited in the Roborock app; after a rename, reload the Roborock integration
@@ -23,14 +27,14 @@
 -#}
 {%- macro vacuum_rooms() -%}
   {{- [
-        {'slug': 'kitchen', 'segment': 19, 'name': 'Kitchen'},
-        {'slug': 'dining_room', 'segment': 21, 'name': 'Dining room'},
-        {'slug': 'corridor', 'segment': 23, 'name': 'Corridor'},
-        {'slug': 'bathroom', 'segment': 18, 'name': 'Bathroom'},
-        {'slug': 'green_room', 'segment': 16, 'name': 'Green room'},
-        {'slug': 'large_bedroom', 'segment': 20, 'name': 'Large bedroom'},
-        {'slug': 'small_bedroom', 'segment': 22, 'name': 'Small bedroom'},
-        {'slug': 'living_room', 'segment': 17, 'name': 'Living room'}
+        {'slug': 'kitchen', 'segment': 19, 'name': 'Kitchen', 'keep_out': false},
+        {'slug': 'dining_room', 'segment': 21, 'name': 'Dining room', 'keep_out': false},
+        {'slug': 'corridor', 'segment': 23, 'name': 'Corridor', 'keep_out': false},
+        {'slug': 'bathroom', 'segment': 18, 'name': 'Bathroom', 'keep_out': false},
+        {'slug': 'green_room', 'segment': 16, 'name': 'Green room', 'keep_out': false},
+        {'slug': 'large_bedroom', 'segment': 20, 'name': 'Large bedroom', 'keep_out': true},
+        {'slug': 'small_bedroom', 'segment': 22, 'name': 'Small bedroom', 'keep_out': true},
+        {'slug': 'living_room', 'segment': 17, 'name': 'Living room', 'keep_out': false}
       ] | to_json -}}
 {%- endmacro -%}
 
