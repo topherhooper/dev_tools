@@ -1,0 +1,76 @@
+# Kitchen: everything about food in one place, so nobody has to hunt for it.
+# Two tabs, Use soon and Shopping, so neither list hides below the other on a
+# phone. packages/kitchen.yaml fills and reads both lists; the Family dashboard
+# only keeps shortcut tiles that open the tabs here.
+views:
+  - title: Use soon
+    path: use-soon
+    icon: mdi:fridge-outline
+    type: sections
+    max_columns: 2
+    sections:
+      - cards:
+          - type: heading
+            heading: Use soon
+            heading_style: title
+            icon: mdi:fridge-outline
+          - type: markdown
+            text_only: true
+            content: >-
+              {% set first = state_attr('sensor.kitchen_eat_first', 'items') or [] %}
+              {% if first | count > 0 %}
+              <ha-alert alert-type="warning" title="Eat first">
+              {% for i in first %}{{ i.name }}, <b>{{ i.when }}</b>{{ '<br>' if not loop.last }}{% endfor %}
+              </ha-alert>
+              {% else %}
+              <ha-alert alert-type="success">Nothing needs eating in the next two days.</ha-alert>
+              {% endif %}
+          - type: todo-list
+            entity: todo.use_soon
+            display_order: duedate_asc
+      - cards:
+          - type: heading
+            heading: How this list works
+            heading_style: subtitle
+            icon: mdi:information-outline
+          - type: markdown
+            content: >-
+              Groceries that arrive land here with a use-by date. Tick something
+              off when it is eaten or gone. Anything you add by hand, leftovers
+              say, gets four days unless you give it a date.
+          - type: tile
+            entity: script.kitchen_pull
+            name: Check the sheet now
+            icon: mdi:table-sync
+            grid_options:
+              columns: 12
+            visibility:
+              - condition: state
+                entity: input_text.kitchen_sheet_entry
+                state_not:
+                  - ""
+                  - unknown
+          - type: markdown
+            content: >-
+              The grocery sheet is not linked yet, so new deliveries do not
+              arrive here by themselves.
+            visibility:
+              - condition: state
+                entity: input_text.kitchen_sheet_entry
+                state:
+                  - ""
+                  - unknown
+
+  - title: Shopping
+    path: shopping
+    icon: mdi:cart-outline
+    type: sections
+    max_columns: 2
+    sections:
+      - cards:
+          - type: heading
+            heading: Shopping list
+            heading_style: title
+            icon: mdi:cart-outline
+          - type: todo-list
+            entity: todo.shopping_list

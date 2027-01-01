@@ -384,4 +384,4 @@ automation:
             {{ ns.parts | join(', ') }}
           data:
             tag: kitchen_eat_first
-            clickAction: /family-home/use-soon
+            clickAction: /kitchen-hub/use-soon
