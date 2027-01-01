@@ -610,28 +610,28 @@ input_boolean:
     icon: mdi:beach
 
   # One-off skips: the room is left out of the next run that reaches it.
-  vacuum_skip_kitchen:
+  vacuum_skip_once_kitchen:
     name: Vacuum skip Kitchen once
     icon: mdi:robot-vacuum-off
-  vacuum_skip_dining_room:
+  vacuum_skip_once_dining_room:
     name: Vacuum skip Dining room once
     icon: mdi:robot-vacuum-off
-  vacuum_skip_corridor:
+  vacuum_skip_once_corridor:
     name: Vacuum skip Corridor once
     icon: mdi:robot-vacuum-off
-  vacuum_skip_bathroom:
+  vacuum_skip_once_bathroom:
     name: Vacuum skip Bathroom once
     icon: mdi:robot-vacuum-off
-  vacuum_skip_green_room:
+  vacuum_skip_once_green_room:
     name: Vacuum skip Green room once
     icon: mdi:robot-vacuum-off
-  vacuum_skip_large_bedroom:
+  vacuum_skip_once_large_bedroom:
     name: Vacuum skip Large bedroom once
     icon: mdi:robot-vacuum-off
-  vacuum_skip_small_bedroom:
+  vacuum_skip_once_small_bedroom:
     name: Vacuum skip Small bedroom once
     icon: mdi:robot-vacuum-off
-  vacuum_skip_living_room:
+  vacuum_skip_once_living_room:
     name: Vacuum skip Living room once
     icon: mdi:robot-vacuum-off
 
