@@ -3,7 +3,7 @@
 #
 # The repo is public, so nothing personal is written here. Phone numbers, the
 # address, the guest Wi-Fi and the house notes are typed into the text helpers
-# below from the Family dashboard ("Notes for helpers and guests") and live only
+# below from the Home dashboard ("Notes for helpers and guests") and live only
 # in Home Assistant. A card for an empty helper stays hidden.
 
 input_boolean:
@@ -62,3 +62,30 @@ script:
           entity_id:
             - media_player.shed_speaker
             - media_player.shed_bathroom_speaker
+
+  # The Home page's one-tap buttons. Neither touches the kids' rooms, so a
+  # night light or white noise that is on stays on.
+  house_lights_off:
+    alias: "House: Lights off"
+    icon: mdi:lightbulb-off-outline
+    mode: single
+    sequence:
+      - action: light.turn_off
+        target:
+          entity_id:
+            - light.upstairs
+            - light.office
+
+  house_goodnight:
+    alias: "House: Goodnight"
+    icon: mdi:weather-night
+    mode: single
+    sequence:
+      - action: script.house_lights_off
+      - action: media_player.turn_off
+        target:
+          entity_id:
+            - media_player.living_room_tv
+            - media_player.green_room_tv
+            - media_player.bw_room_tv
+            - media_player.dining_room_speaker

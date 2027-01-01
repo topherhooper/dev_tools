@@ -5,6 +5,9 @@
 views:
   - title: Network
     path: computers
+    # Opened from Home's "More" section, so the header shows a back arrow to it.
+    subview: true
+    back_path: /family-home/home
     type: sections
     max_columns: 1
     sections:
