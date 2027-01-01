@@ -29,31 +29,32 @@ lovelace:
       mode: yaml
       title: Monitoring Hub
       icon: mdi:monitor-dashboard
-      show_in_sidebar: true
+      show_in_sidebar: false
       filename: dashboards/monitoring-hub.yaml
     computers-network:
       mode: yaml
       title: Network
       icon: mdi:lan
-      show_in_sidebar: true
+      show_in_sidebar: false
       filename: dashboards/computers-network.yaml
     robot-vacuum:
       mode: yaml
       title: Vacuum
       icon: mdi:robot-vacuum
-      show_in_sidebar: true
+      show_in_sidebar: false
       filename: dashboards/vacuum.yaml
     kitchen-hub:
       mode: yaml
       title: Kitchen
       icon: mdi:fridge-outline
-      show_in_sidebar: true
+      show_in_sidebar: false
       filename: dashboards/kitchen.yaml
-    # Per-person phone dashboards. Each person picks theirs as the default in
-    # their profile; see "Household dashboards" in the README.
+    # Home is the only dashboard in the sidebar; the ones above open from its
+    # "More" section. The per-person dashboards below are each that person's
+    # default, picked in their profile; see "Household dashboards" in the README.
     family-home:
       mode: yaml
-      title: Family
+      title: Home
       icon: mdi:home-heart
       show_in_sidebar: true
       filename: dashboards/family.yaml
@@ -61,19 +62,19 @@ lovelace:
       mode: yaml
       title: DADU
       icon: mdi:home-account
-      show_in_sidebar: true
+      show_in_sidebar: false
       filename: dashboards/dadu.yaml
     helping-out:
       mode: yaml
       title: Helping out
       icon: mdi:hand-heart
-      show_in_sidebar: true
+      show_in_sidebar: false
       filename: dashboards/helping-out.yaml
     guest-welcome:
       mode: yaml
       title: Guest
       icon: mdi:hand-wave
-      show_in_sidebar: true
+      show_in_sidebar: false
       filename: dashboards/guest.yaml
 
 logger:

@@ -111,8 +111,15 @@ Cloud, are the simpler routes, and either wants backup encryption switched on fi
 
 ## Dashboards
 
-Home is edited in the HA UI and lives in `.storage`, so only the backups hold it.
-Several dashboards are in YAML mode, registered under `lovelace:` in `configuration.yaml`:
+Overview is edited in the HA UI and lives in `.storage`, so only the backups hold it.
+The rest are in YAML mode, registered under `lovelace:` in `configuration.yaml`.
+
+Only one of them, **Home** (`config/dashboards/family.yaml`, URL `/family-home`), is in
+the sidebar. It is organised by room and ends in a "More" section that opens the others,
+so there is one place to start instead of a sidebar entry per topic. A new dashboard
+should be registered with `show_in_sidebar: false` and get a tile under "More"; a
+single-view one should also set `subview: true` and `back_path: /family-home/home` so its
+header has a back arrow. The ones opened from Home:
 
 - Monitoring Hub (`config/dashboards/monitoring-hub.yaml`) is for the house itself:
   climate, air quality, appliances.
@@ -126,24 +133,24 @@ Several dashboards are in YAML mode, registered under `lovelace:` in `configurat
 ### Household dashboards
 
 Four phone dashboards, one per kind of person, so each phone opens to what its owner
-needs. They are named for roles, not people, because this repo is public.
+needs. The last three are not in the sidebar; Home's Household page links to them. They are named for roles, not people, because this repo is public.
 
 | Dashboard | URL | For |
 | --- | --- | --- |
-| Family (`dashboards/family.yaml`) | `/family-home` | the adults who run the house |
+| Home (`dashboards/family.yaml`) | `/family-home` | the adults who run the house |
 | DADU (`dashboards/dadu.yaml`) | `/dadu-stay` | whoever is staying in the DADU |
 | Helping out (`dashboards/helping-out.yaml`) | `/helping-out` | grandparents and sitters |
 | Guest (`dashboards/guest.yaml`) | `/guest-welcome` | visitors, on a screen in the house |
 
 Each person signs in with their own regular (non-administrator) user and picks their
-dashboard under their profile → **Dashboard** on that phone. Hiding the others from the
-sidebar is also done per user in the profile. This is tidiness, not access control: Home
+dashboard under their profile → **Dashboard** on that phone. This is tidiness, not access control: Home
 Assistant cannot limit a user to certain devices.
 
 `packages/household.yaml` holds what the four share: the "DADU in use" switch behind the
 **I'm here** / **Heading out** buttons, and text helpers for phone numbers, the address,
-the guest Wi-Fi and house notes. Those are typed on the Family dashboard and stay in Home
-Assistant; a card for an empty helper is hidden.
+the guest Wi-Fi and house notes. Those are typed on Home's Household page and stay in Home
+Assistant; a card for an empty helper is hidden. It also has the scripts behind Home's
+one-tap **Goodnight** and **Lights off** buttons.
 
 Edit the file, deploy, then pick **Refresh** from the dashboard's menu; the UI editor is
 disabled for these. A newly registered dashboard only appears after a restart
@@ -193,7 +200,7 @@ has a "LAN Watch cannot listen" line saying why.
 ## Kitchen lists
 
 `packages/kitchen.yaml` keeps two lists, each with its own tab on the Kitchen dashboard
-(`/kitchen-hub`). The Family dashboard has shortcut tiles that open them:
+(`/kitchen-hub`). The Home dashboard has shortcut tiles that open them:
 
 - **Use soon** (`todo.use_soon`): perishables with a use-by date. `sensor.kitchen_eat_first`
   counts the ones two days from their date or closer, which puts an **Eat first** tile on

@@ -1,18 +1,27 @@
-# Family: the phone dashboard for the adults who run the house.
-# One scrolling page, most-used controls first. Shared helpers and the DADU
-# scripts come from packages/household.yaml.
+# Home: the one page the adults who run the house open. It is the only
+# dashboard in the sidebar. Kitchen, Vacuum, House health and Network are still
+# their own dashboards (their files are next to this one) but are opened from
+# "More" at the bottom here, and DADU, Helping out and Guest are reached from
+# the Household page. Organised by room, not by kind of device.
+# Shared helpers and scripts come from packages/household.yaml.
 views:
-  - title: Family
-    path: family
+  - title: Home
+    path: home
     icon: mdi:home-heart
     type: sections
     max_columns: 2
     sections:
       - cards:
-          - type: heading
-            heading: Right now
-            heading_style: title
-            icon: mdi:home-heart
+          - type: markdown
+            text_only: true
+            content: >-
+              {% set h = now().hour %}
+              ## Good {{ 'morning' if h < 12 else 'afternoon' if h < 18 else 'evening' }}, {{ user.split(' ')[0] }}
+
+              {% set alerts = states('sensor.house_alerts') | int(0) %}
+              {% if alerts == 0 %}The house is fine.{% else %}{{ alerts }}
+              thing{{ 's' if alerts > 1 }} to look at in the house.{% endif %}
+              {{ 'The DADU is in use.' if is_state('input_boolean.dadu_occupied', 'on') }}
           - type: weather-forecast
             entity: weather.forecast_home
             show_forecast: false
@@ -24,16 +33,20 @@ views:
             name: DADU
             state_content: state
             icon: mdi:home-account
+          # The next three only show when there is something to do about them.
           - type: tile
             entity: sensor.house_alerts
             name: House alerts
+            color: deep-orange
             grid_options:
               columns: 12
             tap_action:
               action: navigate
               navigation_path: /monitoring-hub
-          # Only there when something on the Use soon list is two days from its
-          # date or closer; packages/kitchen.yaml keeps the sensor.
+            visibility:
+              - condition: numeric_state
+                entity: sensor.house_alerts
+                above: 0
           - type: tile
             entity: sensor.kitchen_eat_first
             name: Eat first
@@ -49,11 +62,79 @@ views:
               - condition: numeric_state
                 entity: sensor.kitchen_eat_first
                 above: 0
+          - type: tile
+            entity: vacuum.roborock_q5
+            name: Vacuum needs a look
+            color: deep-orange
+            grid_options:
+              columns: 12
+            tap_action:
+              action: navigate
+              navigation_path: /robot-vacuum
+            visibility:
+              - condition: or
+                conditions:
+                  - condition: state
+                    entity: vacuum.roborock_q5
+                    state: unavailable
+                  - condition: state
+                    entity: vacuum.roborock_q5
+                    state: error
       - cards:
           - type: heading
-            heading: Heating and cooling
+            heading: One tap
+            heading_style: subtitle
+            icon: mdi:gesture-tap
+          - type: tile
+            entity: script.house_goodnight
+            name: Goodnight
+            icon: mdi:weather-night
+            hide_state: true
+            vertical: true
+            grid_options:
+              columns: 4
+            tap_action:
+              action: perform-action
+              perform_action: script.house_goodnight
+          - type: tile
+            entity: script.house_lights_off
+            name: Lights off
+            icon: mdi:lightbulb-off-outline
+            hide_state: true
+            vertical: true
+            grid_options:
+              columns: 4
+            tap_action:
+              action: perform-action
+              perform_action: script.house_lights_off
+          - type: tile
+            entity: vacuum.roborock_q5
+            name: Vacuum
+            icon: mdi:robot-vacuum
+            hide_state: true
+            vertical: true
+            grid_options:
+              columns: 4
+            tap_action:
+              action: perform-action
+              perform_action: vacuum.start
+              target:
+                entity_id: vacuum.roborock_q5
+              confirmation:
+                text: Start the vacuum now?
+      - cards:
+          - type: heading
+            heading: Upstairs
             heading_style: title
-            icon: mdi:thermostat
+            icon: mdi:stairs-up
+          - type: tile
+            entity: light.upstairs
+            name: Lights
+            features:
+              - type: light-brightness
+          - type: tile
+            entity: media_player.bw_room_tv
+            name: TV
           - type: tile
             entity: climate.master_bedroom
             name: Master bedroom
@@ -61,6 +142,11 @@ views:
               columns: 12
             features:
               - type: target-temperature
+      - cards:
+          - type: heading
+            heading: Kids' rooms
+            heading_style: title
+            icon: mdi:bed
           - type: tile
             entity: climate.astrid_s_temp
             name: Astrid's room
@@ -68,27 +154,81 @@ views:
               columns: 12
             features:
               - type: target-temperature
-      - cards:
-          - type: heading
-            heading: Lights
-            heading_style: title
-            icon: mdi:lightbulb-group
-          - type: tile
-            entity: light.upstairs
-            name: Upstairs
-            features:
-              - type: light-brightness
-          - type: tile
-            entity: light.office
-            name: Office
-            features:
-              - type: light-brightness
           - type: tile
             entity: light.astrid_light
             name: Astrid's light
           - type: tile
+            entity: media_player.yoto_player
+            name: Yoto
+          - type: tile
             entity: light.my_rest_light
             name: Hatch light
+          - type: tile
+            entity: media_player.my_rest_media_player
+            name: Hatch sound
+      - cards:
+          - type: heading
+            heading: Downstairs
+            heading_style: title
+            icon: mdi:sofa
+          - type: tile
+            entity: media_player.living_room_tv
+            name: Living room TV
+          - type: tile
+            entity: media_player.green_room_tv
+            name: Green room TV
+          - type: tile
+            entity: media_player.dining_room_speaker
+            name: Dining room speaker
+            grid_options:
+              columns: 12
+            features:
+              - type: media-player-volume-slider
+      - cards:
+          - type: heading
+            heading: Office
+            heading_style: title
+            icon: mdi:desk
+          - type: tile
+            entity: light.office
+            name: Lights
+            grid_options:
+              columns: 12
+            features:
+              - type: light-brightness
+          - type: tile
+            entity: scene.office_bright
+            tap_action:
+              action: perform-action
+              perform_action: scene.turn_on
+              target:
+                entity_id: scene.office_bright
+            name: Bright
+            hide_state: true
+            grid_options:
+              columns: 4
+          - type: tile
+            entity: scene.office_concentrate
+            tap_action:
+              action: perform-action
+              perform_action: scene.turn_on
+              target:
+                entity_id: scene.office_concentrate
+            name: Focus
+            hide_state: true
+            grid_options:
+              columns: 4
+          - type: tile
+            entity: scene.office_relax
+            tap_action:
+              action: perform-action
+              perform_action: scene.turn_on
+              target:
+                entity_id: scene.office_relax
+            name: Relax
+            hide_state: true
+            grid_options:
+              columns: 4
       - cards:
           - type: heading
             heading: Doors
@@ -99,53 +239,112 @@ views:
             name: Front door
             show_state: false
             camera_view: auto
+            grid_options:
+              columns: 6
           - type: picture-entity
             entity: camera.shed_doorbell
             name: DADU door
             show_state: false
             camera_view: auto
+            grid_options:
+              columns: 6
       - cards:
           - type: heading
-            heading: TVs and speakers
+            heading: More
             heading_style: title
-            icon: mdi:television
-          - type: tile
-            entity: media_player.living_room_tv
-            name: Living room TV
-          - type: tile
-            entity: media_player.bw_room_tv
-            name: Upstairs TV
-          - type: tile
-            entity: media_player.green_room_tv
-            name: Green room TV
-          - type: tile
-            entity: media_player.dining_room_speaker
-            name: Dining room speaker
-      - cards:
-          - type: heading
-            heading: Around the house
-            heading_style: title
-            icon: mdi:home-outline
-          - type: tile
-            entity: vacuum.roborock_q5
-            name: Vacuum
-            tap_action:
-              action: navigate
-              navigation_path: /robot-vacuum
+            icon: mdi:dots-horizontal
           - type: tile
             entity: todo.use_soon
-            name: Use soon
+            name: Kitchen
             icon: mdi:fridge-outline
+            grid_options:
+              columns: 12
             tap_action:
               action: navigate
               navigation_path: /kitchen-hub/use-soon
           - type: tile
-            entity: todo.shopping_list
-            name: Shopping list
-            icon: mdi:cart-outline
+            entity: vacuum.roborock_q5
+            name: Vacuum schedule
+            grid_options:
+              columns: 12
             tap_action:
               action: navigate
-              navigation_path: /kitchen-hub/shopping
+              navigation_path: /robot-vacuum
+          - type: tile
+            entity: sensor.house_alerts
+            name: House health
+            icon: mdi:home-thermometer-outline
+            grid_options:
+              columns: 12
+            tap_action:
+              action: navigate
+              navigation_path: /monitoring-hub
+          - type: tile
+            entity: sensor.lan_devices
+            name: Network
+            icon: mdi:lan
+            grid_options:
+              columns: 12
+            tap_action:
+              action: navigate
+              navigation_path: /computers-network
+          - type: tile
+            entity: input_boolean.dadu_occupied
+            name: Household
+            icon: mdi:account-group-outline
+            hide_state: true
+            grid_options:
+              columns: 12
+            tap_action:
+              action: navigate
+              navigation_path: /family-home/household
+  # The pages made for other people, and the notes those pages show.
+  - title: Household
+    path: household
+    icon: mdi:account-group-outline
+    type: sections
+    subview: true
+    back_path: /family-home/home
+    max_columns: 2
+    sections:
+      - cards:
+          - type: heading
+            heading: Pages for other people
+            heading_style: title
+            icon: mdi:account-group-outline
+          - type: markdown
+            content: >-
+              Each of these is the first page on that person's phone. They are
+              not in the sidebar; open them here to see what they see.
+          - type: tile
+            entity: input_boolean.dadu_occupied
+            name: DADU page
+            icon: mdi:home-account
+            grid_options:
+              columns: 12
+            tap_action:
+              action: navigate
+              navigation_path: /dadu-stay
+          - type: tile
+            entity: input_text.household_helper_notes
+            name: Helping out page
+            icon: mdi:hand-heart
+            hide_state: true
+            grid_options:
+              columns: 12
+            tap_action:
+              action: navigate
+              navigation_path: /helping-out
+          - type: tile
+            entity: input_text.household_guest_notes
+            name: Guest page
+            icon: mdi:hand-wave
+            hide_state: true
+            grid_options:
+              columns: 12
+            tap_action:
+              action: navigate
+              navigation_path: /guest-welcome
       - cards:
           - type: heading
             heading: Notes for helpers and guests
@@ -153,7 +352,7 @@ views:
             icon: mdi:note-edit-outline
           - type: markdown
             content: >-
-              What you type here shows on the Helping out and Guest dashboards.
+              What you type here shows on the Helping out and Guest pages.
               An empty line stays hidden there.
           - type: entities
             entities:

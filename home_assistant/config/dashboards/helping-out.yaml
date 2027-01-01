@@ -1,6 +1,6 @@
 # Helping out: the phone dashboard for grandparents and sitters.
 # Only what someone minding the house and the kids needs. The "Good to know"
-# lines are typed on the Family dashboard and kept in Home Assistant, not here.
+# lines are typed on the Home dashboard and kept in Home Assistant, not here.
 views:
   - title: Helping out
     path: helping-out

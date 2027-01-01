@@ -1,6 +1,6 @@
 # Kitchen: everything about food in one place, so nobody has to hunt for it.
 # Two tabs, Use soon and Shopping, so neither list hides below the other on a
-# phone. packages/kitchen.yaml fills and reads both lists; the Family dashboard
+# phone. packages/kitchen.yaml fills and reads both lists; the Home dashboard
 # only keeps shortcut tiles that open the tabs here.
 views:
   - title: Use soon
