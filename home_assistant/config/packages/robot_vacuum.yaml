@@ -33,6 +33,16 @@
 # that ends early (trapped, wheels off the floor), used to fail silently and
 # leave the robot stranded until someone noticed.
 #
+# Why it reloads the Roborock integration: the integration sometimes loses the
+# robot and does not find it again by itself. Over 28 to 30 December the robot
+# sat on its dock "unavailable" for all but two minutes in every few hours, and
+# a scheduled run did not start; it came straight back when Home Assistant
+# restarted. A reload does the same, so one runs when the robot has been
+# unavailable for ten minutes, and again at the start of a run that finds it so.
+#
+# Why a paused robot is sent home: paused and left, it gives up after ten
+# minutes and sits where it stopped, off its dock, until the battery runs out.
+#
 # The room list and segment ids are in custom_templates/vacuum.jinja.
 
 script:
@@ -152,7 +162,8 @@ script:
     description: >-
       The inside of "Vacuum - start a run": cleans the run's rooms in order,
       reading each room's switches when the robot gets to it. Stops at the
-      first room that does not finish and says why.
+      first room that does not finish and says why. A robot that is paused and
+      not started again within fifteen minutes is sent back to its dock.
     icon: mdi:robot-vacuum
     mode: single
     fields:
@@ -189,7 +200,25 @@ script:
                             - delay: "00:03:00"
                         - conditions: "{{ room.outcome == 'paused' }}"
                           sequence:
-                            - stop: Paused by hand; leaving the remaining rooms.
+                            # Whoever paused it may start it again or dock it
+                            # themselves. If nobody does, send it home.
+                            - wait_template: "{{ not is_state('vacuum.roborock_q5', 'paused') }}"
+                              timeout: "00:15:00"
+                              continue_on_timeout: true
+                            - if: "{{ states('vacuum.roborock_q5') in ('paused', 'idle') }}"
+                              then:
+                                - action: vacuum.return_to_base
+                                  target:
+                                    entity_id: vacuum.roborock_q5
+                                  continue_on_error: true
+                                - action: script.vacuum_notify
+                                  data:
+                                    title: "{{ run_name }} vacuum paused in the {{ repeat.item.name }}"
+                                    message: >-
+                                      It was paused and not started again, so it
+                                      has been sent back to its dock. The
+                                      remaining rooms were left.
+                            - stop: Paused; leaving the remaining rooms.
                       default:
                         - action: script.vacuum_notify
                           data:
@@ -211,6 +240,7 @@ script:
       Cleans the rooms ticked for a run, one at a time, whatever the day or
       time. The schedule calls this, and so does "Run now". Does nothing but
       send a notification if the robot is off its dock or reports an error.
+      If Home Assistant has lost the robot, reconnects to it first.
       A second run asked for while one is going waits its turn.
     icon: mdi:robot-vacuum
     mode: queued
@@ -227,6 +257,17 @@ script:
     variables:
       run_name: "{% from 'vacuum.jinja' import vacuum_run_name %}{{ vacuum_run_name(run) }}"
     sequence:
+      - if: "{{ is_state('vacuum.roborock_q5', 'unavailable') }}"
+        then:
+          - action: homeassistant.reload_config_entry
+            target:
+              entity_id: vacuum.roborock_q5
+            continue_on_error: true
+          - wait_template: >-
+              {{ states('vacuum.roborock_q5') not in ('unavailable', 'unknown')
+                 and states('sensor.roborock_q5_vacuum_error') not in ('unavailable', 'unknown') }}
+            timeout: "00:05:00"
+            continue_on_timeout: true
       - if: >-
           {{ not is_state('vacuum.roborock_q5', 'docked')
              or not is_state('sensor.roborock_q5_vacuum_error', 'none') }}
@@ -235,7 +276,10 @@ script:
             data:
               title: "{{ run_name }} vacuum did not start"
               message: >-
-                {% if not is_state('sensor.roborock_q5_vacuum_error', 'none') %}
+                {% if states('vacuum.roborock_q5') in ('unavailable', 'unknown') %}
+                Home Assistant cannot reach the robot, even after reconnecting.
+                Check that it is on its dock and on the Wi-Fi.
+                {% elif not is_state('sensor.roborock_q5_vacuum_error', 'none') %}
                 The robot reports: {{ states('sensor.roborock_q5_vacuum_error') | replace('_', ' ') }}.
                 {% else %}
                 The robot is {{ states('vacuum.roborock_q5') }}, not on its dock.
@@ -379,6 +423,32 @@ automation:
           - action: script.vacuum_run
             data:
               run: "{{ trigger.id }}"
+
+  # See "Why it reloads the Roborock integration" at the top. The hourly
+  # trigger covers a reload that did not bring the robot back, and a robot that
+  # was already unavailable when Home Assistant started.
+  - id: vacuum_reconnect
+    alias: Vacuum - reconnect when the robot drops offline
+    description: >-
+      When the robot has been unavailable for ten minutes, reloads the Roborock
+      integration, and tries again each hour for as long as it stays that way.
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: vacuum.roborock_q5
+        to: unavailable
+        for: "00:10:00"
+      - trigger: time_pattern
+        minutes: 40
+    conditions:
+      - condition: state
+        entity_id: vacuum.roborock_q5
+        state: unavailable
+        for: "00:10:00"
+    actions:
+      - action: homeassistant.reload_config_entry
+        target:
+          entity_id: vacuum.roborock_q5
 
   # The evening before a run that has its reminder switched on. The button
   # turns "skip next" on from the notification.
@@ -610,28 +680,28 @@ input_boolean:
     icon: mdi:beach
 
   # One-off skips: the room is left out of the next run that reaches it.
-  vacuum_skip_kitchen:
+  vacuum_skip_once_kitchen:
     name: Vacuum skip Kitchen once
     icon: mdi:robot-vacuum-off
-  vacuum_skip_dining_room:
+  vacuum_skip_once_dining_room:
     name: Vacuum skip Dining room once
     icon: mdi:robot-vacuum-off
-  vacuum_skip_corridor:
+  vacuum_skip_once_corridor:
     name: Vacuum skip Corridor once
     icon: mdi:robot-vacuum-off
-  vacuum_skip_bathroom:
+  vacuum_skip_once_bathroom:
     name: Vacuum skip Bathroom once
     icon: mdi:robot-vacuum-off
-  vacuum_skip_green_room:
+  vacuum_skip_once_green_room:
     name: Vacuum skip Green room once
     icon: mdi:robot-vacuum-off
-  vacuum_skip_large_bedroom:
+  vacuum_skip_once_large_bedroom:
     name: Vacuum skip Large bedroom once
     icon: mdi:robot-vacuum-off
-  vacuum_skip_small_bedroom:
+  vacuum_skip_once_small_bedroom:
     name: Vacuum skip Small bedroom once
     icon: mdi:robot-vacuum-off
-  vacuum_skip_living_room:
+  vacuum_skip_once_living_room:
     name: Vacuum skip Living room once
     icon: mdi:robot-vacuum-off
 
