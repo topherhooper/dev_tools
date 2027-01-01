@@ -43,6 +43,13 @@
 # Why a paused robot is sent home: paused and left, it gives up after ten
 # minutes and sits where it stopped, off its dock, until the battery runs out.
 #
+# Why it watches for bedrooms: on 31 December the 9 PM run, cleaning the
+# Living room, drove down the Corridor into the Large bedroom at 9:52 PM, with
+# a child asleep in it. Nothing asked it to; a segment clean is only a request
+# and the robot goes where its map and its bearings take it. So a bedroom the
+# robot was not sent to ends the run and sends it home at once. The sure
+# barrier is a no-go zone or a closed door; this is the backstop.
+#
 # The room list and segment ids are in custom_templates/vacuum.jinja.
 
 script:
@@ -83,6 +90,12 @@ script:
         required: true
         example: "19"
     sequence:
+      # The bedroom watch reads this to know which room the robot was sent to.
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.vacuum_cleaning_segment
+        data:
+          value: "{{ segment | int }}"
       - action: vacuum.send_command
         target:
           entity_id: vacuum.roborock_q5
@@ -424,6 +437,48 @@ automation:
             data:
               run: "{{ trigger.id }}"
 
+  # See "Why it watches for bedrooms" at the top. The scripts are stopped
+  # first, or the run would take the robot docking as the room being finished
+  # and go on to the next one.
+  - id: vacuum_bedroom_guard
+    alias: Vacuum - out of a bedroom it was not sent to
+    description: >-
+      While one of the vacuum scripts is cleaning a room, if the robot reports
+      that it is in a bedroom (a room marked keep_out in vacuum.jinja) other
+      than the one it was sent to, ends the run, sends it back to its dock and
+      sends a notification.
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: sensor.roborock_q5_current_room
+    conditions:
+      - condition: state
+        entity_id: script.vacuum_clean_room
+        state: "on"
+      - condition: template
+        value_template: >-
+          {% from 'vacuum.jinja' import vacuum_rooms %}
+          {% set here = vacuum_rooms() | from_json | selectattr('name', 'eq', trigger.to_state.state) | list %}
+          {{ here | count > 0 and here[0].keep_out
+             and states('input_text.vacuum_cleaning_segment') != here[0].segment | string }}
+    actions:
+      - action: script.turn_off
+        target:
+          entity_id:
+            - script.vacuum_run
+            - script.vacuum_run_rooms
+            - script.robot_vacuum_clean_rooms_one_at_a_time
+            - script.vacuum_clean_room
+      - action: vacuum.return_to_base
+        target:
+          entity_id: vacuum.roborock_q5
+      - action: script.vacuum_notify
+        data:
+          title: "Vacuum sent home from the {{ trigger.to_state.state }}"
+          message: >-
+            It went into the {{ trigger.to_state.state }} while cleaning another
+            room, so the run was ended and it is on its way back to the dock.
+
   # See "Why it reloads the Roborock integration" at the top. The hourly
   # trigger covers a reload that did not bring the robot back, and a robot that
   # was already unavailable when Home Assistant started.
@@ -603,6 +658,11 @@ input_select:
       - "6"
 
 input_text:
+  # The segment "Vacuum - clean one room" last sent the robot to.
+  vacuum_cleaning_segment:
+    name: Vacuum segment being cleaned
+    icon: mdi:floor-plan
+    max: 8
   vacuum_run_1_name:
     name: Vacuum run 1 name
     icon: mdi:rename
