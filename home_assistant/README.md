@@ -119,6 +119,9 @@ Several dashboards are in YAML mode, registered under `lovelace:` in `configurat
 - Network (`config/dashboards/computers-network.yaml`, URL `/computers-network`) lists the
   devices on the home network. Anything about computers or the network goes here, not on
   the hub.
+- Kitchen (`config/dashboards/kitchen.yaml`, URL `/kitchen-hub`) holds the Use soon and
+  Shopping lists, a tab each. Anything about food or groceries goes here; see
+  "Kitchen lists" below.
 
 ### Household dashboards
 
@@ -189,7 +192,8 @@ has a "LAN Watch cannot listen" line saying why.
 
 ## Kitchen lists
 
-`packages/kitchen.yaml` keeps two lists, each with its own tab on the Family dashboard:
+`packages/kitchen.yaml` keeps two lists, each with its own tab on the Kitchen dashboard
+(`/kitchen-hub`). The Family dashboard has shortcut tiles that open them:
 
 - **Use soon** (`todo.use_soon`): perishables with a use-by date. `sensor.kitchen_eat_first`
   counts the ones two days from their date or closer, which puts an **Eat first** tile on
